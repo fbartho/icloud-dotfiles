@@ -9,6 +9,16 @@ case ":$PATH:" in
 	*) export PATH="$CARGO_HOME/bin:$PATH" ;;
 esac
 
+# Personal scripts and Bun; .shell-common.sh adds ~/.bin only in login shells.
+for _dir in "$HOME/.bun/bin" "$HOME/.bin"; do
+	case ":$PATH:" in
+		*":$_dir:"*) ;;
+		*) PATH="$_dir:$PATH" ;;
+	esac
+done
+export PATH
+unset _dir
+
 # sccache; bin/setup-shell-symlinks copies these into the launchd plist, so rerun it after a change.
 export SCCACHE_DIR="$HOME/.cache/sccache"
 export SCCACHE_CACHE_SIZE=20G
