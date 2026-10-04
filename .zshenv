@@ -9,16 +9,6 @@ case ":$PATH:" in
 	*) export PATH="$CARGO_HOME/bin:$PATH" ;;
 esac
 
-# Personal scripts and Bun; .shell-common.sh adds ~/.bin only in login shells.
-for _dir in "$HOME/.bun/bin" "$HOME/.bin"; do
-	case ":$PATH:" in
-		*":$_dir:"*) ;;
-		*) PATH="$_dir:$PATH" ;;
-	esac
-done
-export PATH
-unset _dir
-
 # sccache; bin/setup-shell-symlinks copies these into the launchd plist, so rerun it after a change.
 export SCCACHE_DIR="$HOME/.cache/sccache"
 export SCCACHE_CACHE_SIZE=20G
@@ -44,3 +34,12 @@ export pnpm_config_cache_dir="$HOME/.cache/js/pnpm/cache"
 # Yarn caches are set in ~/.yarnrc (classic) and ~/.yarnrc.yml (Berry). Both Yarns read
 # YARN_CACHE_FOLDER, and Yarn classic reads YARN_GLOBAL_FOLDER as its global-package
 # folder, so neither is exported.
+
+# Shared configuration. A login zsh loads it from .zprofile instead, after /etc/zprofile's
+# path_helper has reordered PATH. Bash sources this file from .shell-common.sh, so skip it there.
+if [ -n "$ZSH_VERSION" ]; then
+	case $- in
+		*l*) ;;
+		*) . "$HOME/.shell-common.sh" ;;
+	esac
+fi

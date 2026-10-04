@@ -53,7 +53,7 @@ eval "$(starship init zsh)"
 # ---------------------
 # Zsh-specific aliases
 # ---------------------
-alias resource="source ~/.zshrc && source ~/.zprofile"
+alias resource="unset SHELL_COMMON_LOADED && source ~/.zshrc && source ~/.zprofile"
 
 # >>> conda initialize >>>
 # !! Contents within this block are managed by 'conda init' !!
