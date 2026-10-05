@@ -1,5 +1,9 @@
 # .aliases.nu - Nushell aliases
 
+# `source` needs a parse-time path and rejects a missing file; `source null` is a no-op.
+const work_aliases = if ("/Volumes/secure-dotfiles/work_aliases.nu" | path exists) { "/Volumes/secure-dotfiles/work_aliases.nu" } else { null }
+source $work_aliases
+
 # Reload config (nushell can't alias `source`, use exec)
 def resource [] { exec nu }
 
@@ -86,7 +90,5 @@ def openx [] {
 alias xcp = openx
 def podxcp [] { pod install; openx }
 
-# Claude Code
-alias claude-start-day = claude --permission-mode acceptEdits --init "/start-day"
-alias laude = claude
-alias aude = claude
+const agentic_aliases = if ("/Volumes/secure-dotfiles/agentic_aliases.nu" | path exists) { "/Volumes/secure-dotfiles/agentic_aliases.nu" } else { null }
+source $agentic_aliases
