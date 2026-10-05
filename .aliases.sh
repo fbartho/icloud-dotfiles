@@ -16,7 +16,8 @@ alias displaysleepnow="pmset displaysleepnow"
 # Strip ANSI color codes from stdin
 alias strip_color="sed -e 's/\x1b\[[0-9;]*m//g'"
 
-alias nvm_upgrade_stable="nvm install stable --reinstall-packages-from=$(nvm current)"
+# Single quotes defer `nvm current` to run time; nvm is loaded only in interactive shells.
+alias nvm_upgrade_stable='nvm install stable --reinstall-packages-from=$(nvm current)'
 
 alias timemachine_info="sudo tmutil listbackups"
 alias timemachine_start="sudo tmutil startbackup"
