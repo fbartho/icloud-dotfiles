@@ -29,10 +29,9 @@ else
     echo "No git-completion.bash found"
 fi
 
-# Bash completion (requires `brew install bash-completion`)
-BREW_PREFIX="${BREW_PREFIX:-$(brew --prefix)}"
-if [ -f "$BREW_PREFIX/etc/bash_completion" ]; then
-    . "$BREW_PREFIX/etc/bash_completion"
+# Bash completion (`brew install bash-completion@2`); its completions need bash 4.2 or later.
+if [ "${BASH_VERSINFO[0]:-0}" -ge 4 ] && [ -r "$HOMEBREW_PREFIX/etc/profile.d/bash_completion.sh" ]; then
+    . "$HOMEBREW_PREFIX/etc/profile.d/bash_completion.sh"
 fi
 
 # NVM bash completion
