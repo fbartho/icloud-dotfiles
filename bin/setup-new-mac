@@ -30,6 +30,7 @@ basic_links="
 .gitconfig
 .gitignore_global
 .profile
+.bash_profile
 .aliases.sh
 .aliases.fish
 .aliases.nu

@@ -123,6 +123,12 @@ link_file "$DOTFILES_DIR/.aliases.sh" "$HOME/.aliases.sh"
 link_file "$DOTFILES_DIR/.aliases.fish" "$HOME/.aliases.fish"
 link_file "$DOTFILES_DIR/.aliases.nu" "$HOME/.aliases.nu"
 
+# Bash config files
+echo ""
+echo "=== Bash ==="
+link_file "$DOTFILES_DIR/.profile" "$HOME/.profile"
+link_file "$DOTFILES_DIR/.bash_profile" "$HOME/.bash_profile"
+
 # Zsh config files
 echo ""
 echo "=== Zsh ==="
