@@ -154,6 +154,9 @@ esac
 # GSL
 _path_front "/usr/local/opt/gsl@1/bin"
 
+# Docker Desktop CLI tools
+_path_back "$HOME/.docker/bin"
+
 export PATH
 
 case $- in
