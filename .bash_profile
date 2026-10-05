@@ -1,7 +1,7 @@
 # .bash_profile - Bash login shell entry point; bash reads it instead of .profile when it exists
 
-# Interactive login shells under the macOS bash 3.2 switch to Homebrew's bash when it is installed.
-if [[ $- == *i* ]] && [ "${BASH_VERSINFO[0]}" -lt 4 ]; then
+# Interactive login shells under the macOS bash 3.2 switch to Homebrew's bash when it is installed; a -c command stays on the bash that received it.
+if [[ $- == *i* ]] && [ -z "$BASH_EXECUTION_STRING" ] && [ "${BASH_VERSINFO[0]}" -lt 4 ]; then
 	for _brew_bash in /opt/homebrew/bin/bash /usr/local/bin/bash; do
 		[ -x "$_brew_bash" ] && exec "$_brew_bash" -l
 	done
