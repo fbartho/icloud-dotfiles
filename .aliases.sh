@@ -1,5 +1,10 @@
-[ -f "/Volumes/secure-dotfiles/work_aliases.sh" ] && . "/Volumes/secure-dotfiles/work_aliases.sh"
-[ -f "/Volumes/secure-dotfiles/other_aliases.sh" ] && . "/Volumes/secure-dotfiles/other_aliases.sh"
+# Non-interactive shells load this file too, so it only defines: nothing forks, prints, or reads secrets until invoked.
+# `if` keeps the exit status 0 when the secure volume is unmounted.
+if [ -f "/Volumes/secure-dotfiles/work_aliases.sh" ]; then . "/Volumes/secure-dotfiles/work_aliases.sh"; fi
+# Interactive only: an alias in it holds a credential, and Claude Code writes non-interactive shells' aliases to plaintext snapshot files.
+case $- in
+    *i*) if [ -f "/Volumes/secure-dotfiles/other_aliases.sh" ]; then . "/Volumes/secure-dotfiles/other_aliases.sh"; fi ;;
+esac
 alias resource="source ~/.profile"
 
 alias open="open2"
@@ -30,7 +35,7 @@ alias timemachine_regular="sudo sysctl debug.lowpri\_throttle_enabled=1"
 alias versions="{ sw_vers; echo "---"; xcodebuild -version; }"
 
 alias rmsvn="find ./ -name .svn -exec rm -rf {} \;"
-alias rmnonsvn="svn status | grep ? | awk '{print $2}' | xargs rm -rf"
+alias rmnonsvn="svn status | grep ? | awk '{print \$2}' | xargs rm -rf"
 
 alias find_node_modules="find . -name 'node_modules' -type d -prune -print"
 alias nuke_node_modules="find . -name 'node_modules' -type d -prune -print -exec rm -rf '{}' \;"
@@ -109,7 +114,11 @@ alias hub="git"
 alias broforce="sudo /Users/fbarthelemy/Library/Application\ Support/Steam/SteamApps/common/Broforce/Broforce.app/Contents/MacOS/Broforce"
 alias pa="sudo ~/Library/Application\ Support/Steam/SteamApps/common/Planetary\ Annihilation/PA.app/Contents/MacOS/PA"
 
-alias fix_audio="sudo kill -9 `ps ax|grep 'coreaudio[a-z]' | awk '{print $1}'`"
+# A `fix_audio` alias already in the shell would shadow the function, and zsh would expand it in the definition.
+unalias fix_audio 2>/dev/null
+fix_audio() {
+    sudo kill -9 $(ps ax | grep 'coreaudio[a-z]' | awk '{print $1}')
+}
 alias restartsound="fix_audio"
 alias fix_dns="sudo killall -HUP mDNSResponder"
 alias restartdns="fix_dns"
@@ -126,4 +135,4 @@ if ! command -v tac &> /dev/null; then
     alias tac="tail -r"
 fi
 
-[ -f "/Volumes/secure-dotfiles/agentic_aliases.sh" ] && . "/Volumes/secure-dotfiles/agentic_aliases.sh"
+if [ -f "/Volumes/secure-dotfiles/agentic_aliases.sh" ]; then . "/Volumes/secure-dotfiles/agentic_aliases.sh"; fi
