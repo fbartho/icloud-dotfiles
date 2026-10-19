@@ -7,7 +7,6 @@ case $- in
 esac
 alias resource="source ~/.profile"
 
-alias open="open2"
 alias up="svn up"
 alias st="svn st"
 alias octave="exec '/Applications/Octave.app/Contents/Resources/bin/octave'"
