@@ -1,10 +1,11 @@
-# .shell-common.sh - Shared shell configuration (POSIX-compatible)
+# shellcheck shell=bash
+# .shell-common.sh - Shared shell configuration (bash and zsh)
 # Sourced by .zshenv (non-login zsh), .zprofile (login zsh), and .profile (bash)
 # Fish and nushell have their own native translations
 #
-# Non-interactive shells, including agents' shells, run only the cheap exports and PATH
-# setup: anything that forks, prints, starts a daemon, or loads secrets sits in a
-# `case $- in *i*)` block.
+# Non-interactive shells, including agents' shells, run only the cheap exports, PATH
+# setup, and alias and function definitions: anything that forks, prints, starts a
+# daemon, or loads secrets sits in a `case $- in *i*)` block.
 
 # Not exported, so every new shell loads it once.
 [ -n "$SHELL_COMMON_LOADED" ] && return 0
@@ -76,7 +77,7 @@ fi
 export EDITOR=emacs
 export CODE_DIR="$HOME/Code"
 export ICLOUD_DRIVE="$HOME/.icloud-drive"
-case $- in *i*) export GPG_TTY=$(tty) ;; esac
+case $- in *i*) GPG_TTY=$(tty); export GPG_TTY ;; esac
 
 # Obsidian Personal Management Vault:
 export EBRAIN_ABSOLUTE_ROOT="/Users/fbarthelemy/Library/Mobile Documents/iCloud~md~obsidian/Documents/Ebrain"
@@ -89,6 +90,7 @@ export EBRAIN_CLAUDE_PLUGIN="${EBRAIN_SCRIPTS}/claude-plugin"
 export NVM_DIR="$HOME/.nvm"
 unset npm_config_prefix
 unset PREFIX
+# shellcheck source=/dev/null
 case $- in
     *i*) [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh" ;;
     *)
@@ -116,11 +118,13 @@ if command -v pyenv >/dev/null 2>&1; then
 fi
 
 # Rust, sccache, and JavaScript caches: zsh has already read .zshenv; bash never does
+# shellcheck source=/dev/null
 [ -z "$ZSH_VERSION" ] && [ -f "$HOME/.zshenv" ] && . "$HOME/.zshenv"
 
 # Espressif Xtensa Rust toolchain (espup): on-demand, because the export sets LIBCLANG_PATH globally
 export ESPUP_EXPORT_FILE="$HOME/.config/espup/export-esp.sh"
 esp-env() {
+    # shellcheck source=/dev/null
     . "$ESPUP_EXPORT_FILE"
 }
 
@@ -162,19 +166,26 @@ export PATH
 case $- in
     *i*)
         # Source private environment variables (encrypted disk image)
+        # shellcheck source=/dev/null
         [ -f "/Volumes/secure-dotfiles/.env" ] && . "/Volumes/secure-dotfiles/.env"
 
         # GPG agent
         if [ -S ~/.gnupg/S.gpg-agent ]; then
             [ -z "$AI_AGENT" ] && echo "[gpg-agent]: status is good."
         else
-            eval $(gpg-agent --daemon 2>/dev/null)
+            eval "$(gpg-agent --daemon 2>/dev/null)"
         fi
         ;;
 esac
 
 # Increase file descriptor limit
 ulimit -n 10000
+
+# Aliases and functions for every shell but a zsh script, where zsh would expand the aliases.
+# shellcheck source=/dev/null
+if [ -z "$ZSH_SCRIPT" ] && [ -f "$HOME/.aliases.sh" ]; then
+    . "$HOME/.aliases.sh"
+fi
 
 case $- in
     *i*)
@@ -188,12 +199,11 @@ case $- in
         # Activate yarn berry
         command -v corepack >/dev/null 2>&1 && corepack enable 2>/dev/null
 
-        # Load aliases; they source alias files from the encrypted disk image
-        [ -f "$HOME/.aliases.sh" ] && . "$HOME/.aliases.sh"
-
         # go_use utility
         if command -v go_use_aliases >/dev/null 2>&1; then
+            # shellcheck source=/dev/null
             . "$(which go_use_aliases)"
+            # shellcheck source=/dev/null
             . "$(which go_use_fixup_env)"
         fi
         ;;
@@ -205,6 +215,7 @@ unset -f _path_front _path_back
 # Defines a stub function that bootstraps conda on first use
 conda() {
     unset -f conda
+    # shellcheck source=/dev/null
     source "$HOME/Code/miniconda3/bin/activate"
     conda init --all >/dev/null 2>&1
     conda "$@"

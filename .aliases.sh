@@ -1,8 +1,15 @@
-[ -f "/Volumes/secure-dotfiles/work_aliases.sh" ] && . "/Volumes/secure-dotfiles/work_aliases.sh"
-[ -f "/Volumes/secure-dotfiles/other_aliases.sh" ] && . "/Volumes/secure-dotfiles/other_aliases.sh"
+# shellcheck shell=bash
+# Non-interactive shells load this file too, so it only defines: nothing forks, prints, or reads secrets until invoked.
+# `if` keeps the exit status 0 when the secure volume is unmounted.
+# shellcheck source=/dev/null
+if [ -f "/Volumes/secure-dotfiles/work_aliases.sh" ]; then . "/Volumes/secure-dotfiles/work_aliases.sh"; fi
+# Interactive only: an alias in it holds a credential, and Claude Code writes non-interactive shells' aliases to plaintext snapshot files.
+# shellcheck source=/dev/null
+case $- in
+    *i*) if [ -f "/Volumes/secure-dotfiles/other_aliases.sh" ]; then . "/Volumes/secure-dotfiles/other_aliases.sh"; fi ;;
+esac
 alias resource="source ~/.profile"
 
-alias open="open2"
 alias up="svn up"
 alias st="svn st"
 alias octave="exec '/Applications/Octave.app/Contents/Resources/bin/octave'"
@@ -27,10 +34,11 @@ alias timemachine_boost="sudo sysctl debug.lowpri\_throttle_enabled=0"
 alias timemachine_regular="sudo sysctl debug.lowpri\_throttle_enabled=1"
 
 # Get the system & xcode versions!
-alias versions="{ sw_vers; echo "---"; xcodebuild -version; }"
+alias versions='{ sw_vers; echo "---"; xcodebuild -version; }'
 
 alias rmsvn="find ./ -name .svn -exec rm -rf {} \;"
-alias rmnonsvn="svn status | grep ? | awk '{print $2}' | xargs rm -rf"
+# shellcheck disable=SC2142 # $2 is awk's field, not a positional parameter
+alias rmnonsvn="svn status | grep ? | awk '{print \$2}' | xargs rm -rf"
 
 alias find_node_modules="find . -name 'node_modules' -type d -prune -print"
 alias nuke_node_modules="find . -name 'node_modules' -type d -prune -print -exec rm -rf '{}' \;"
@@ -45,37 +53,17 @@ alias lsregister=/System/Library/Frameworks/CoreServices.framework/Versions/A/Fr
 # alias xcp="open *.xc*"
 # alias xcp="if [ \"$(ls *.xcworkspace 2> /dev/null | wc -l)\" != \"       0\" ]; then    open *.xcworkspace; else    open *.xcodeproj; fi"
 openx() {
-    fileToOpen='';
-    find . -maxdepth 1 -name *.xcworkspace -print0 | while IFS= read -r -d '' file; do
-        fileToOpen=$file
-    done
+    local fileToOpen
+    fileToOpen=$(find . -maxdepth 1 -name '*.xcworkspace' | tail -n 1)
+    [ -n "$fileToOpen" ] || fileToOpen=$(find . -maxdepth 1 -name '*.xcodeproj' | tail -n 1)
+    [ -n "$fileToOpen" ] || fileToOpen=$(find . -maxdepth 1 -name Package.swift)
 
     if [ -n "$fileToOpen" ]
     then
-        echo $fileToOpen
-        xed $fileToOpen
+        echo "$fileToOpen"
+        xed "$fileToOpen"
     else
-        find . -maxdepth 1 -name *.xcodeproj -print0 | while IFS= read -r -d '' file; do
-            fileToOpen=$file
-        done
-
-        if [ -n "$fileToOpen" ]
-        then
-            echo $fileToOpen
-            xed $fileToOpen
-        else
-            find . -maxdepth 1 -name Package.swift -print0 | while IFS= read -r -d '' file; do
-                fileToOpen=$file
-            done
-
-            if [ -n "$fileToOpen" ]
-            then
-                echo $fileToOpen
-                xed $fileToOpen
-            else
-                echo "No xcode files to open."
-            fi
-        fi
+        echo "No xcode files to open."
     fi
 }
 
@@ -109,12 +97,17 @@ alias hub="git"
 alias broforce="sudo /Users/fbarthelemy/Library/Application\ Support/Steam/SteamApps/common/Broforce/Broforce.app/Contents/MacOS/Broforce"
 alias pa="sudo ~/Library/Application\ Support/Steam/SteamApps/common/Planetary\ Annihilation/PA.app/Contents/MacOS/PA"
 
-alias fix_audio="sudo kill -9 `ps ax|grep 'coreaudio[a-z]' | awk '{print $1}'`"
+# A `fix_audio` alias already in the shell would shadow the function, and zsh would expand it in the definition.
+unalias fix_audio 2>/dev/null
+fix_audio() {
+    sudo pkill -9 'coreaudio[a-z]'
+}
 alias restartsound="fix_audio"
 alias fix_dns="sudo killall -HUP mDNSResponder"
 alias restartdns="fix_dns"
 
 # Removes duplicated lines keeping the first instance of a line.
+# shellcheck disable=SC2142 # $0 is awk's whole line, not a positional parameter
 alias uniq_inplace="awk '!x[\$0]++'"
 alias uniq_inplace_latest="tail -r | uniq_inplace | tail -r"
 
@@ -126,4 +119,5 @@ if ! command -v tac &> /dev/null; then
     alias tac="tail -r"
 fi
 
-[ -f "/Volumes/secure-dotfiles/agentic_aliases.sh" ] && . "/Volumes/secure-dotfiles/agentic_aliases.sh"
+# shellcheck source=/dev/null
+if [ -f "/Volumes/secure-dotfiles/agentic_aliases.sh" ]; then . "/Volumes/secure-dotfiles/agentic_aliases.sh"; fi

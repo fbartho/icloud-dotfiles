@@ -55,3 +55,11 @@ $ ~/Library/Mobile\ Documents/com~apple~CloudDocs/dotfiles/bin/setup-new-mac
 In my case, this sets up my symlinks, installs/updates my brew formulas,
 sets up Node & Ruby, mounts my encrypted dotfiles and then sources my bash
 profile.
+
+## Pre-commit hook
+
+`repo-hooks/pre-commit.sh` runs ShellCheck on the staged content of every staged `*.sh` file. The global `git-hooks/pre-commit` shim delegates to it once it is linked as this repository's local hook, from the main checkout:
+
+```
+cd ~/.icloud-drive/dotfiles && ln -s "$PWD/repo-hooks/pre-commit.sh" "$(git rev-parse --git-common-dir)/hooks/pre-commit"
+```
