@@ -2,9 +2,9 @@
 # Sourced by .zshenv (non-login zsh), .zprofile (login zsh), and .profile (bash)
 # Fish and nushell have their own native translations
 #
-# Non-interactive shells, including agents' shells, run only the cheap exports and PATH
-# setup: anything that forks, prints, starts a daemon, or loads secrets sits in a
-# `case $- in *i*)` block.
+# Non-interactive shells, including agents' shells, run only the cheap exports, PATH
+# setup, and alias and function definitions: anything that forks, prints, starts a
+# daemon, or loads secrets sits in a `case $- in *i*)` block.
 
 # Not exported, so every new shell loads it once.
 [ -n "$SHELL_COMMON_LOADED" ] && return 0
@@ -176,6 +176,11 @@ esac
 # Increase file descriptor limit
 ulimit -n 10000
 
+# Aliases and functions for every shell but a zsh script, where zsh would expand the aliases.
+if [ -z "$ZSH_SCRIPT" ] && [ -f "$HOME/.aliases.sh" ]; then
+    . "$HOME/.aliases.sh"
+fi
+
 case $- in
     *i*)
         # Use default node version
@@ -187,9 +192,6 @@ case $- in
 
         # Activate yarn berry
         command -v corepack >/dev/null 2>&1 && corepack enable 2>/dev/null
-
-        # Load aliases; they source alias files from the encrypted disk image
-        [ -f "$HOME/.aliases.sh" ] && . "$HOME/.aliases.sh"
 
         # go_use utility
         if command -v go_use_aliases >/dev/null 2>&1; then
