@@ -1,0 +1,16 @@
+#!/bin/zsh
+# Runs the `claude` function from Frederic's shell aliases, for apps that launch a binary path directly.
+# stdout is the Claude Agent SDK's JSON channel: sourcing writes to stderr only.
+
+alias_file=/Volumes/secure-dotfiles/agentic_aliases.sh
+if [[ ! -r $alias_file ]]; then
+	print -u2 "claude-cliproxy: cannot read $alias_file; mount the secure-dotfiles disk image"
+	exit 1
+fi
+source $alias_file >&2
+
+# A function cannot be exec'd, so the caller's stop signal is forwarded to the session's process.
+claude "$@" <&0 &
+child=$!
+trap 'pkill -TERM -P $child; kill -TERM $child 2>/dev/null' TERM INT HUP
+wait $child
