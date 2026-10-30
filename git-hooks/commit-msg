@@ -4,10 +4,14 @@
 # - Reject list (AI-company email domains): always rejects the commit.
 # - Strip list (Co-Authored-By trailers, "Generated with" footers, etc):
 #   strips matching lines, or rejects when ATTRIBUTION_GUARD_MODE=reject.
+# Also rejects a message naming anything on this repository's list in
+# repo-naming-patterns.sh.
 
 HOOK_DIR=$(CDPATH='' cd -- "$(dirname "$0")" && pwd)
 # shellcheck source=./attribution-patterns.sh
 . "$HOOK_DIR/attribution-patterns.sh"
+# shellcheck source=./repo-naming-patterns.sh
+. "$HOOK_DIR/repo-naming-patterns.sh"
 
 MSG_FILE="$1"
 
@@ -55,6 +59,15 @@ EOF
 	rm -f "$hits"
 }
 
+NAMING_PATTERNS=$(repo_naming_patterns)
+if [ -n "$NAMING_PATTERNS" ] && result=$(attribution_scan "$MSG_FILE" "$NAMING_PATTERNS"); then
+	pattern=$(printf '%s' "$result" | cut -f1)
+	line=$(printf '%s' "$result" | cut -f2-)
+	echo "commit-msg: rejected — line $line" >&2
+	echo "commit-msg: matches '$pattern': $(repo_naming_rule)." >&2
+	exit 1
+fi
+
 if result=$(attribution_scan "$MSG_FILE" "$ATTRIBUTION_REJECT_PATTERNS"); then
 	line=$(printf '%s' "$result" | cut -f2-)
 	echo "commit-msg: rejected — offending line: $line" >&2
@@ -74,5 +87,7 @@ else
 	strip_message "$MSG_FILE"
 fi
 
+# shellcheck disable=SC2034 # read by _delegate.sh
 HOOK_NAME=commit-msg
+# shellcheck source=./_delegate.sh
 . "$HOOK_DIR/_delegate.sh"

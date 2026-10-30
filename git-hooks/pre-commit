@@ -1,7 +1,64 @@
 #!/bin/sh
-# Delegates to the repository-local pre-commit hook under a global core.hooksPath.
-# This name carries no global check; only commit-msg does.
+# Rejects a commit whose staged added lines or added paths name anything on
+# this repository's list in repo-naming-patterns.sh, then delegates to the
+# repository-local pre-commit hook under a global core.hooksPath.
 
-HOOK_DIR=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
+HOOK_DIR=$(CDPATH='' cd -- "$(dirname "$0")" && pwd)
+# shellcheck source=./repo-naming-patterns.sh
+. "$HOOK_DIR/repo-naming-patterns.sh"
+
+NAMING_PATTERNS=$(repo_naming_patterns)
+if [ -n "$NAMING_PATTERNS" ]; then
+	added=$(mktemp)
+	texts=$(mktemp)
+	trap 'rm -f "$added" "$texts"' EXIT
+	# Writes "path<TAB>line<TAB>text" per added line, plus a line 0 entry per
+	# added path. Explicit prefixes and no external diff keep the headers
+	# parseable under any user diff configuration.
+	git diff --cached -U0 --no-color --no-ext-diff --src-prefix=a/ --dst-prefix=b/ \
+		| awk '
+			/^diff --git / { hdr = 1; path = ""; next }
+			hdr && /^\+\+\+ / {
+				path = substr($0, 5)
+				if (path == "/dev/null") { path = ""; next }
+				sub(/^b\//, "", path)
+				next
+			}
+			/^@@ / {
+				hdr = 0
+				split($3, r, ",")
+				n = substr(r[1], 2) + 0
+				next
+			}
+			!hdr && /^\+/ && path != "" { printf "%s\t%d\t%s\n", path, n, substr($0, 2); n++ }
+		' >"$added"
+	git diff --cached --name-only --diff-filter=ACR -z | tr '\0' '\n' \
+		| awk '{ printf "%s\t0\t%s\n", $0, $0 }' >>"$added"
+	cut -f3- "$added" >"$texts"
+
+	while IFS= read -r pattern; do
+		[ -z "$pattern" ] && continue
+		num=$(grep -niE -e "$pattern" "$texts" | head -1 | cut -d: -f1)
+		[ -n "$num" ] || continue
+		hit=$(sed -n "${num}p" "$added")
+		file=$(printf '%s' "$hit" | cut -f1)
+		lineno=$(printf '%s' "$hit" | cut -f2)
+		text=$(printf '%s' "$hit" | cut -f3-)
+		if [ "$lineno" = 0 ]; then
+			echo "pre-commit: rejected — staged path $file" >&2
+		else
+			echo "pre-commit: rejected — $file:$lineno: $text" >&2
+		fi
+		echo "pre-commit: matches '$pattern': $(repo_naming_rule)." >&2
+		exit 1
+	done <<EOF
+$NAMING_PATTERNS
+EOF
+	rm -f "$added" "$texts"
+	trap - EXIT
+fi
+
+# shellcheck disable=SC2034 # read by _delegate.sh
 HOOK_NAME=pre-commit
-. "$HOOK_DIR/_delegate.sh" "$@"
+# shellcheck source=./_delegate.sh
+. "$HOOK_DIR/_delegate.sh"
