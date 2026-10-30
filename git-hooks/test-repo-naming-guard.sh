@@ -78,6 +78,18 @@ for subject in \
 	"docs: match Cooks Atlas" \
 	"docs: match cooks-atlas" \
 	"refactor: port from cooks_atlas" \
+	"docs: as in TaskRabbit" \
+	"docs: as in task-rabbit" \
+	"refactor: port TRClient" \
+	"refactor: port TRClientFactory" \
+	"refactor: port tr_client" \
+	"refactor: port tr-client" \
+	"docs: as in HomeCareAssistance" \
+	"docs: as in homecare_assistance" \
+	"docs: as in FitStar" \
+	"refactor: port FitStarClient" \
+	"docs: as in ngmoco" \
+	"docs: as in DeNA" \
 	"docs: as in ReferenceProject" \
 	"docs: as in referenceproject2"; do
 	if commit_ok "$MONO" "$subject"; then
@@ -97,6 +109,20 @@ else
 fi
 
 check "commit-msg mono: accepts a clean message" commit_ok "$MONO" "docs(db): adopt soft-delete wording"
+
+for subject in \
+	"fix: wrap str_client" \
+	"fix: rename attrclient" \
+	"fix: track the tracker" \
+	"fix: call fitStart" \
+	"fix: outfitStarted flag" \
+	"docs: home care assistance options" \
+	"docs: Denali trip" \
+	"docs: denary digits" \
+	"docs: Gardena office" \
+	"fix: read dena_count"; do
+	check "commit-msg mono: accepts near miss '$subject'" commit_ok "$MONO" "$subject"
+done
 
 printf 'feat: x\n\n# CooksAtlas in a comment\n' >"$WORK/msg-comment"
 # shellcheck disable=SC2016 # expanded by the inner sh

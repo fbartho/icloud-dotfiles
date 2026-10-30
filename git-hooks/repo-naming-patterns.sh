@@ -8,8 +8,16 @@
 # repo_naming_patterns. The key is host/owner/name, lowercase.
 
 # shellcheck disable=SC2034 # read by repo_naming_patterns
+# A pattern bounded at an edge leaves ordinary words and identifiers
+# containing the name alone ("str_client", "fitStart", "denali").
 REPO_NAMING_SCL_MONOREPO='
 cooks ?[-_]?atlas
+task ?[-_]?rabbit
+[[:<:]]tr[-_]?client
+homecare[-_]?assistance
+fit[-_]?star([^t]|$)
+ngmoco
+[[:<:]]dena[[:>:]]
 referenceproject[0-9]*
 '
 
