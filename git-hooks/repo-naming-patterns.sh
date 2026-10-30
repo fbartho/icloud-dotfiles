@@ -18,6 +18,7 @@ homecare[-_]?assistance
 fit[-_]?star([^t]|$)
 ngmoco
 [[:<:]]dena[[:>:]]
+[[:<:]]ebrain
 referenceproject[0-9]*
 '
 

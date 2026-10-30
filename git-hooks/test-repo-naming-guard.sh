@@ -90,6 +90,9 @@ for subject in \
 	"refactor: port FitStarClient" \
 	"docs: as in ngmoco" \
 	"docs: as in DeNA" \
+	"docs: per the Ebrain vault" \
+	"chore: run ebrain agent-tasks" \
+	"chore: use ebrain-wiki" \
 	"docs: as in ReferenceProject" \
 	"docs: as in referenceproject2"; do
 	if commit_ok "$MONO" "$subject"; then
@@ -120,7 +123,8 @@ for subject in \
 	"docs: Denali trip" \
 	"docs: denary digits" \
 	"docs: Gardena office" \
-	"fix: read dena_count"; do
+	"fix: read dena_count" \
+	"docs: webrain demo"; do
 	check "commit-msg mono: accepts near miss '$subject'" commit_ok "$MONO" "$subject"
 done
 
