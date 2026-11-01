@@ -4,6 +4,8 @@
 # Minimal setup for AI agents
 if [[ -n "$AI_AGENT" ]]; then
     PS1='$ '
+    # /etc/zshrc points HISTFILE at ~/.zsh_history before this file runs.
+    HISTFILE=~/.zsh_history_agent
     return
 fi
 
@@ -18,18 +20,36 @@ HISTFILE=~/.zsh_history
 HISTSIZE=10000
 SAVEHIST=10000
 
-# Keep `claude --init` invocations out of the history file — they often carry
-# long personal prompts. The bare start-day form is the one allowed exception.
-# Return 2 = kept in this session's memory (up-arrow works), never written to disk.
-_hist_ban_claude_init() {
+# Session-only commands: agent resumes, attaches, and prompts.
+# Return 2 keeps a command in this shell's history but out of HISTFILE.
+_hist_session_only() {
+    emulate -L zsh
     local line=${1%$'\n'}
-    if [[ $line == 'claude --init'* && $line != 'claude --init "/start-day"' ]]; then
-        return 2
-    fi
+    # Orca's tab restore types `/exit` into the shell.
+    [[ $line == /exit ]] && return 2
+    [[ $line == *claude*'Application Support/orca/'* ]] && return 2
+    [[ $line =~ "(claude|codex)[[:space:]].*(-r|--resume|resume|attach)['\"]?[[:space:]]+['\"]?[0-9a-f]{8}" ]] && return 2
+    local -a words=(${(z)line})
+    [[ $words[1] == claude ]] || return 0
+    [[ $line == 'claude --init "/start-day"' ]] && return 0
+    (( $words[(I)--init] )) && return 2
+    # A prompt: a quoted argument with a space, or three bare words in a row.
+    local w run=0
+    for w in $words[2,-1]; do
+        [[ $w == (\;|\&\&|\|\||\||\&) ]] && break
+        w=${(Q)w}
+        [[ $w == *[[:space:]]* ]] && return 2
+        if [[ $w == -* ]]; then
+            run=0
+        else
+            (( run == 0 )) && [[ $w == (auth|mcp|plugin|plugins|update|doctor|config|install|setup-token|migrate-installer) ]] && return 0
+            (( ++run >= 3 )) && return 2
+        fi
+    done
     return 0
 }
 autoload -Uz add-zsh-hook
-add-zsh-hook zshaddhistory _hist_ban_claude_init
+add-zsh-hook zshaddhistory _hist_session_only
 
 # ---------------------
 # Completions
