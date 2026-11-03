@@ -1,0 +1,175 @@
+#!/usr/bin/env bash
+# Installs the launchd jobs in launchd/LaunchAgents and launchd/LaunchDaemons.
+# launchd cannot read iCloud Drive, so jobs are copied into place, never symlinked.
+# A *.disabled.plist is kept for reference and never installed.
+set -euo pipefail
+
+usage() {
+	cat << 'EOF'
+Usage: install-launchd [--install | --print <label>]
+
+  (no flags)        Report each job's state and the commands that fix it.
+  --install         Install and load every job that is missing, out of date, or not loaded.
+                    LaunchDaemons run through sudo.
+  --print <label>   Print the commands that install one job, for running by hand.
+
+bootstrap starts a RunAtLoad job right away; a reboot only confirms it also runs at boot.
+EOF
+}
+
+DOTFILES_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+SRC_DIR="$DOTFILES_DIR/launchd"
+UID_NUM="$(id -u)"
+
+# Sets KIND, LABEL, DEST, DOMAIN, SUDO for a source plist.
+describe() {
+	local src="$1" base
+	base="$(basename "$src" .plist)"
+	LABEL="${base%.disabled}"
+	case "$src" in
+		*/LaunchDaemons/*)
+			KIND=daemon
+			DEST="/Library/LaunchDaemons/$LABEL.plist"
+			DOMAIN=system
+			SUDO="sudo "
+			;;
+		*/LaunchAgents/*)
+			KIND=agent
+			DEST="$HOME/Library/LaunchAgents/$LABEL.plist"
+			DOMAIN="gui/$UID_NUM"
+			SUDO=""
+			;;
+		*)
+			echo "install-launchd: $src is not under LaunchAgents/ or LaunchDaemons/" >&2
+			exit 1
+			;;
+	esac
+	local inner
+	inner="$(plutil -extract Label raw -o - "$src")"
+	if [ "$inner" != "$LABEL" ]; then
+		echo "install-launchd: $src has Label $inner; the file name must match it" >&2
+		exit 1
+	fi
+}
+
+is_loaded() {
+	launchctl print "$DOMAIN/$LABEL" > /dev/null 2>&1
+}
+
+# Prints the commands that install and load the job described by describe().
+install_commands() {
+	local src="$1"
+	local owner=""
+	[ "$KIND" = daemon ] && owner="-o root -g wheel "
+	if is_loaded; then
+		printf '%slaunchctl bootout %s/%s\n' "$SUDO" "$DOMAIN" "$LABEL"
+	fi
+	printf '%sinstall -m 644 %s%q %q\n' "$SUDO" "$owner" "$src" "$DEST"
+	printf '%slaunchctl bootstrap %s %q\n' "$SUDO" "$DOMAIN" "$DEST"
+}
+
+remove_commands() {
+	if is_loaded; then
+		printf '%slaunchctl bootout %s/%s\n' "$SUDO" "$DOMAIN" "$LABEL"
+	fi
+	printf '%srm %q\n' "$SUDO" "$DEST"
+}
+
+sources() {
+	find "$SRC_DIR/LaunchAgents" "$SRC_DIR/LaunchDaemons" -name '*.plist' -type f 2> /dev/null | sort
+}
+
+# Prints the job's state: ok, missing, differs, not-loaded, disabled, or disabled-installed.
+state() {
+	local src="$1"
+	case "$src" in
+		*.disabled.plist)
+			if [ -e "$DEST" ] || is_loaded; then echo disabled-installed; else echo disabled; fi
+			return
+			;;
+	esac
+	if [ ! -e "$DEST" ]; then
+		echo missing
+	elif ! cmp -s "$src" "$DEST"; then
+		echo differs
+	elif ! is_loaded; then
+		echo not-loaded
+	else
+		echo ok
+	fi
+}
+
+report() {
+	local src st pending=0
+	while IFS= read -r src; do
+		describe "$src"
+		st="$(state "$src")"
+		printf '%-20s %-7s %s\n' "$st" "$KIND" "$LABEL"
+		case "$st" in
+			ok | disabled) ;;
+			disabled-installed)
+				pending=1
+				remove_commands | sed 's/^/    /'
+				;;
+			*)
+				pending=1
+				install_commands "$src" | sed 's/^/    /'
+				;;
+		esac
+	done < <(sources)
+	if [ "$pending" = 1 ]; then
+		echo
+		echo "Run the indented commands, or rerun with --install (disabled jobs are only removed by hand)."
+	fi
+}
+
+install_all() {
+	local src st cmd
+	while IFS= read -r src; do
+		describe "$src"
+		st="$(state "$src")"
+		case "$st" in
+			ok | disabled) continue ;;
+			disabled-installed)
+				echo "skip $LABEL: disabled in the repo but installed; remove it with:"
+				remove_commands | sed 's/^/    /'
+				continue
+				;;
+		esac
+		echo "→ $LABEL ($st)"
+		while IFS= read -r cmd; do
+			echo "    $cmd"
+			eval "$cmd"
+		done < <(install_commands "$src")
+	done < <(sources)
+}
+
+print_one() {
+	local want="$1" src
+	while IFS= read -r src; do
+		describe "$src"
+		if [ "$LABEL" = "$want" ]; then
+			case "$src" in
+				*.disabled.plist)
+					echo "install-launchd: $LABEL is disabled; rename it to drop .disabled before installing" >&2
+					exit 1
+					;;
+			esac
+			install_commands "$src"
+			return
+		fi
+	done < <(sources)
+	echo "install-launchd: no job labeled $want under $SRC_DIR" >&2
+	exit 1
+}
+
+case "${1:-}" in
+	"") report ;;
+	--install) install_all ;;
+	--print)
+		[ -n "${2:-}" ] || { usage >&2; exit 1; }
+		print_one "$2"
+		;;
+	-h | --help) usage ;;
+	*) usage >&2; exit 1 ;;
+esac
