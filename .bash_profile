@@ -1,3 +1,7 @@
+# The following lines were added by Docker Desktop to add commands to your PATH.
+export PATH="$PATH:/Users/fbarthelemy/.docker/bin"
+# End of Docker Desktop section.
+
 # .bash_profile - Bash login shell entry point; bash reads it instead of .profile when it exists
 
 # Interactive login shells under the macOS bash 3.2 switch to Homebrew's bash when it is installed; a -c command stays on the bash that received it.
