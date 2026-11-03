@@ -13,9 +13,14 @@ if [ -z "$(ls -A "$src" 2> /dev/null)" ]; then
 	exit 1
 fi
 
-if ! $ssh_cmd fbartho@10.0.1.111 true 2> /dev/null; then
+if ! /usr/bin/nc -z -G 10 10.0.1.111 2222 2> /dev/null; then
 	echo "$(date '+%F %T') matrix unreachable; skipped"
 	exit 0
+fi
+
+if ! $ssh_cmd fbartho@10.0.1.111 true; then
+	echo "$(date '+%F %T') matrix is reachable but refused the SSH login" >&2
+	exit 1
 fi
 
 /opt/homebrew/bin/rsync -a --delete -e "$ssh_cmd" "$src/" "$remote/"
