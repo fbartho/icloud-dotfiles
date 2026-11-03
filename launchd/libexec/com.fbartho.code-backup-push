@@ -1,0 +1,28 @@
+#!/bin/bash
+# Pushes ~/Code.backup to the Synology `matrix` over the local network; skips when it is unreachable.
+set -uo pipefail
+
+src="$HOME/Code.backup"
+remote="fbartho@10.0.1.111:Code.backup"
+# -F /dev/null: ~/.ssh/config lives in iCloud Drive, which launchd jobs cannot read.
+ssh_cmd="ssh -F /dev/null -p 2222 -o BatchMode=yes -o ConnectTimeout=10 -o UseKeychain=yes"
+
+# --delete would empty the remote copy if ~/Code.backup were missing or empty.
+if [ -z "$(ls -A "$src" 2> /dev/null)" ]; then
+	echo "$(date '+%F %T') $src is missing or empty; skipped" >&2
+	exit 1
+fi
+
+if ! $ssh_cmd fbartho@10.0.1.111 true 2> /dev/null; then
+	echo "$(date '+%F %T') matrix unreachable; skipped"
+	exit 0
+fi
+
+/opt/homebrew/bin/rsync -a --delete -e "$ssh_cmd" "$src/" "$remote/"
+status=$?
+
+# 24: files vanished mid-copy while the mirror job was updating them.
+if [ "$status" -ne 0 ] && [ "$status" -ne 24 ]; then
+	echo "$(date '+%F %T') rsync exited $status" >&2
+	exit "$status"
+fi

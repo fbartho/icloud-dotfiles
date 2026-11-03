@@ -19,6 +19,8 @@ EOF
 
 DOTFILES_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
 SRC_DIR="$DOTFILES_DIR/launchd"
+# launchd/libexec/<label> is the job's script, copied here; only agents may have one.
+LIBEXEC_DIR="$HOME/.local/libexec/launchd"
 UID_NUM="$(id -u)"
 
 # Sets KIND, LABEL, DEST, DOMAIN, SUDO for a source plist.
@@ -50,6 +52,14 @@ describe() {
 		echo "install-launchd: $src has Label $inner; the file name must match it" >&2
 		exit 1
 	fi
+	SCRIPT_SRC="$SRC_DIR/libexec/$LABEL"
+	SCRIPT_DEST="$LIBEXEC_DIR/$LABEL"
+	[ -f "$SCRIPT_SRC" ] || SCRIPT_SRC=""
+	# A root daemon must not run a script its user can rewrite.
+	if [ -n "$SCRIPT_SRC" ] && [ "$KIND" = daemon ]; then
+		echo "install-launchd: $LABEL is a daemon; daemons cannot use launchd/libexec scripts" >&2
+		exit 1
+	fi
 }
 
 is_loaded() {
@@ -63,6 +73,10 @@ install_commands() {
 	[ "$KIND" = daemon ] && owner="-o root -g wheel "
 	if is_loaded; then
 		printf '%slaunchctl bootout %s/%s\n' "$SUDO" "$DOMAIN" "$LABEL"
+	fi
+	if [ -n "$SCRIPT_SRC" ]; then
+		printf 'install -d %q\n' "$LIBEXEC_DIR"
+		printf 'install -m 755 %q %q\n' "$SCRIPT_SRC" "$SCRIPT_DEST"
 	fi
 	printf '%sinstall -m 644 %s%q %q\n' "$SUDO" "$owner" "$src" "$DEST"
 	printf '%slaunchctl bootstrap %s %q\n' "$SUDO" "$DOMAIN" "$DEST"
@@ -92,6 +106,8 @@ state() {
 		echo missing
 	elif ! cmp -s "$src" "$DEST"; then
 		echo differs
+	elif [ -n "$SCRIPT_SRC" ] && ! cmp -s "$SCRIPT_SRC" "$SCRIPT_DEST"; then
+		echo script-differs
 	elif ! is_loaded; then
 		echo not-loaded
 	else

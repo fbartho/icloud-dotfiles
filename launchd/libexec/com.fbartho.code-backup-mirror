@@ -1,0 +1,31 @@
+#!/bin/bash
+# Mirrors ~/Code into ~/Code.backup without build and dependency folders.
+# Time Machine excludes ~/Code and backs up ~/Code.backup.
+set -uo pipefail
+
+src="$HOME/Code"
+dest="$HOME/Code.backup"
+
+# --delete would empty the copy if ~/Code were missing or empty.
+if [ -z "$(ls -A "$src" 2> /dev/null)" ]; then
+	echo "$(date '+%F %T') $src is missing or empty; skipped" >&2
+	exit 1
+fi
+
+mkdir -p "$dest"
+/opt/homebrew/bin/rsync -a --delete --delete-excluded \
+	--exclude='node_modules/' \
+	--exclude='target/' \
+	--exclude='.build/' \
+	--exclude='.next/' \
+	--exclude='.turbo/' \
+	--exclude='DerivedData/' \
+	--exclude='Pods/' \
+	"$src/" "$dest/"
+status=$?
+
+# 24: files vanished mid-copy, which a working tree does constantly.
+if [ "$status" -ne 0 ] && [ "$status" -ne 24 ]; then
+	echo "$(date '+%F %T') rsync exited $status" >&2
+	exit "$status"
+fi
