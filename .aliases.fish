@@ -85,4 +85,10 @@ end
 
 if test -f "/Volumes/secure-dotfiles/agentic_aliases.fish"
     source "/Volumes/secure-dotfiles/agentic_aliases.fish"
+else
+	# Launching Claude without the harness is never silent.
+	function claude
+		echo 'claude aliases not registered, use the full path to claude to invoke it without your harness' >&2
+		return 1
+	end
 end

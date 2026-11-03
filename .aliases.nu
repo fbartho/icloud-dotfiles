@@ -90,5 +90,10 @@ def openx [] {
 alias xcp = openx
 def podxcp [] { pod install; openx }
 
+# The secure volume's `claude` replaces this one; launching Claude without the harness is never silent.
+def --wrapped claude [...args] {
+	error make --unspanned { msg: "claude aliases not registered, use the full path to claude to invoke it without your harness" }
+}
+
 const agentic_aliases = if ("/Volumes/secure-dotfiles/agentic_aliases.nu" | path exists) { "/Volumes/secure-dotfiles/agentic_aliases.nu" } else { null }
 source $agentic_aliases

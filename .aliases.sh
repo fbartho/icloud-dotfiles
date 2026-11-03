@@ -120,4 +120,12 @@ if ! command -v tac &> /dev/null; then
 fi
 
 # shellcheck source=/dev/null
-if [ -f "/Volumes/secure-dotfiles/agentic_aliases.sh" ]; then . "/Volumes/secure-dotfiles/agentic_aliases.sh"; fi
+if [ -f "/Volumes/secure-dotfiles/agentic_aliases.sh" ]; then
+	. "/Volumes/secure-dotfiles/agentic_aliases.sh"
+else
+	# Launching Claude without the harness is never silent.
+	claude() {
+		echo 'claude aliases not registered, use the full path to claude to invoke it without your harness' >&2
+		return 1
+	}
+fi
