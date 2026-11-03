@@ -50,7 +50,7 @@ if ($"($env.CARGO_HOME)/bin" | path exists) {
 
 # sccache
 $env.SCCACHE_DIR = $"($env.HOME)/.cache/sccache"
-$env.SCCACHE_CACHE_SIZE = "20G"
+$env.SCCACHE_CACHE_SIZE = "64G"
 $env.SCCACHE_IDLE_TIMEOUT = "0"
 # A RUSTC_WRAPPER the caller sets, even to empty, is kept.
 if ($env.RUSTC_WRAPPER? == null) {

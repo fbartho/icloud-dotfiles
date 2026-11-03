@@ -29,7 +29,7 @@ set -gx SHELL_EMOJI $_shell_prompts[(random 1 (count $_shell_prompts))]
 set -gx CARGO_HOME "$HOME/.cargo"
 set -gx RUSTUP_HOME "$HOME/.rustup"
 set -gx SCCACHE_DIR "$HOME/.cache/sccache"
-set -gx SCCACHE_CACHE_SIZE 20G
+set -gx SCCACHE_CACHE_SIZE 64G
 set -gx SCCACHE_IDLE_TIMEOUT 0
 # An absolute path, since Homebrew is not yet on PATH here. A RUSTC_WRAPPER the caller sets, even to empty, is kept.
 if not set -q RUSTC_WRAPPER

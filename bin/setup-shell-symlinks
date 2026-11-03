@@ -45,6 +45,12 @@ xml_escape() {
 
 # launchd cannot read iCloud Drive, so the plist is a generated file holding
 # absolute paths and the sccache settings from .zshenv; rerun after changing them.
+# launchd reads the plist only at login, or on reload, which restarts the shared
+# server and fails any build in flight:
+#   launchctl bootout gui/$(id -u)/com.fbartho.sccache-server
+#   launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.fbartho.sccache-server.plist
+# KeepAlive restarts the server after any exit, so `sccache --stop-server` acts
+# as a restart; `launchctl bootout` alone stops it.
 write_sccache_plist() {
     local dest="$HOME/Library/LaunchAgents/com.fbartho.sccache-server.plist"
     local log="$HOME/Library/Logs/sccache-server.log"
@@ -85,14 +91,25 @@ write_sccache_plist() {
 		<string>$(xml_escape "$size")</string>
 		<key>SCCACHE_IDLE_TIMEOUT</key>
 		<string>$(xml_escape "$idle")</string>
+		<key>SCCACHE_LOG</key>
+		<string>warn</string>
+	</dict>
+	<key>SoftResourceLimits</key>
+	<dict>
+		<key>NumberOfFiles</key>
+		<integer>10240</integer>
+	</dict>
+	<key>HardResourceLimits</key>
+	<dict>
+		<key>NumberOfFiles</key>
+		<integer>10240</integer>
 	</dict>
 	<key>RunAtLoad</key>
 	<true/>
 	<key>KeepAlive</key>
-	<dict>
-		<key>SuccessfulExit</key>
-		<false/>
-	</dict>
+	<true/>
+	<key>ProcessType</key>
+	<string>Interactive</string>
 	<key>StandardOutPath</key>
 	<string>$(xml_escape "$log")</string>
 	<key>StandardErrorPath</key>
@@ -110,7 +127,9 @@ EOF
     rm -f "$dest"
     mv "$tmp" "$dest"
     chmod 644 "$dest"
-    echo "→ $dest (written; reload with launchctl bootout/bootstrap)"
+    echo "→ $dest (written; applies at next login, or reload now, which restarts the server:"
+    echo "    launchctl bootout gui/$(id -u)/com.fbartho.sccache-server"
+    echo "    launchctl bootstrap gui/$(id -u) $dest)"
 }
 
 echo "Setting up shell symlinks..."
