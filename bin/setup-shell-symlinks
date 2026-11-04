@@ -45,18 +45,20 @@ xml_escape() {
 
 # launchd cannot read iCloud Drive, so the plist is a generated file holding
 # absolute paths and the sccache settings from .zshenv; rerun after changing them.
+# The server runs the binary .zshenv picks for RUSTC_WRAPPER, so clients and server match.
 # launchd reads the plist only at login, or on reload, which restarts the shared
-# server and fails any build in flight:
+# server; check that no compile is running first:
 #   launchctl bootout gui/$(id -u)/com.fbartho.sccache-server
 #   launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.fbartho.sccache-server.plist
-# KeepAlive restarts the server after any exit, so `sccache --stop-server` acts
-# as a restart; `launchctl bootout` alone stops it.
+# The job has no KeepAlive, so it never fights a server a build started for the port.
+# After `sccache --stop-server`, the next build starts a server, or
+# `launchctl kickstart gui/$(id -u)/com.fbartho.sccache-server` does.
 write_sccache_plist() {
     local dest="$HOME/Library/LaunchAgents/com.fbartho.sccache-server.plist"
     local log="$HOME/Library/Logs/sccache-server.log"
     local settings sccache dir size idle
 
-    settings="$(HOME="$HOME" zsh -fc 'source "$1" && print -r -- "$(command -v sccache)" && print -r -- "$SCCACHE_DIR" && print -r -- "$SCCACHE_CACHE_SIZE" && print -r -- "$SCCACHE_IDLE_TIMEOUT"' zsh "$DOTFILES_DIR/.zshenv")" || {
+    settings="$(env -u RUSTC_WRAPPER HOME="$HOME" zsh -fc 'source "$1" && print -r -- "$RUSTC_WRAPPER" && print -r -- "$SCCACHE_DIR" && print -r -- "$SCCACHE_CACHE_SIZE" && print -r -- "$SCCACHE_IDLE_TIMEOUT"' zsh "$DOTFILES_DIR/.zshenv")" || {
         echo "⏭ $dest (could not read $DOTFILES_DIR/.zshenv)"
         return 0
     }
@@ -105,8 +107,6 @@ write_sccache_plist() {
 		<integer>10240</integer>
 	</dict>
 	<key>RunAtLoad</key>
-	<true/>
-	<key>KeepAlive</key>
 	<true/>
 	<key>ProcessType</key>
 	<string>Interactive</string>
