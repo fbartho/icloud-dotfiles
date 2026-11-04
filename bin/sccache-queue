@@ -1,0 +1,51 @@
+#!/bin/bash
+# Counts sccache compiles by state from the process list; sccache reports no queue depth itself.
+#   sccache-queue                     one line
+#   sccache-queue --watch [seconds]   one line every interval (default 1) until interrupted
+set -uo pipefail
+
+port="${SCCACHE_SERVER_PORT:-4226}"
+
+count() {
+	local server
+	server="$(lsof -t -iTCP:"$port" -sTCP:LISTEN 2> /dev/null | head -1)"
+	if [ -z "$server" ]; then
+		echo "no sccache server on port $port"
+		return 1
+	fi
+	# A wrapper (`…/sccache <compiler> <args>`) with a child compiles locally; one without a child
+	# waits, unless its compile is one of the server's children.
+	ps -axo pid=,ppid=,command= | awk -v s="$server" '
+		{ parent[$1] = $2 }
+		$3 ~ /\/sccache$/ && NF > 3 { client[$1] = 1 }
+		$2 == s { inserver++ }
+		END {
+			for (p in parent) if (parent[p] in client) busy[parent[p]] = 1
+			for (c in client) { n++; if (!(c in busy)) idle++ }
+			waiting = idle - inserver
+			if (waiting < 0) waiting = 0
+			printf "%d compiling in the server, %d compiling locally, %d waiting\n", inserver, n - idle, waiting
+		}'
+}
+
+case "${1:-}" in
+	--watch)
+		interval="${2:-1}"
+		if ! [[ "$interval" =~ ^[0-9]*\.?[0-9]+$ ]]; then
+			echo "usage: sccache-queue [--watch [seconds]]" >&2
+			exit 2
+		fi
+		while true; do
+			printf '%s  ' "$(date '+%H:%M:%S')"
+			count
+			sleep "$interval"
+		done
+		;;
+	"")
+		count
+		;;
+	*)
+		echo "usage: sccache-queue [--watch [seconds]]" >&2
+		exit 2
+		;;
+esac
