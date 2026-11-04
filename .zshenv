@@ -11,7 +11,7 @@ esac
 
 # sccache; bin/setup-shell-symlinks copies these into the launchd plist, so rerun it after a change.
 export SCCACHE_DIR="$HOME/.cache/sccache"
-export SCCACHE_CACHE_SIZE=64G
+export SCCACHE_CACHE_SIZE=200G
 export SCCACHE_IDLE_TIMEOUT=0
 # An absolute path, since a login shell reads this file before Homebrew is on PATH.
 # A RUSTC_WRAPPER the caller sets, even to empty, is kept.
