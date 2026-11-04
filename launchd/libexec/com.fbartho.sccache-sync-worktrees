@@ -1,0 +1,284 @@
+#!/bin/bash
+# Shares sccache entries across the monorepo's worktrees. Each worktree's gitignored
+# .cargo/config.local.toml gets a [build] rustflags element remapping its root; a root whose
+# .cargo/config.toml includes that file is added to basedirs in sccache's default config file.
+# A server reads basedirs only at startup, so when the live server lacks a listed root, this
+# stops it, and the next start, launchd's or a build's, reads the file.
+set -uo pipefail
+
+PATH="$HOME/.cargo/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+BARE="$HOME/Code/scl/monorepo/monorepo.git"
+SERVER_LABEL=com.fbartho.sccache-server
+SERVER_PLIST="$HOME/Library/LaunchAgents/$SERVER_LABEL.plist"
+DOMAIN="gui/$(id -u)"
+# sccache's path when SCCACHE_CONF is unset, so every server reads it whatever its environment.
+# sccache falls back to ~/Library/Preferences/Mozilla.sccache/config only while this one is missing.
+CONF="$HOME/Library/Application Support/Mozilla.sccache/config"
+STATE_DIR="$HOME/Library/Caches/com.fbartho.sccache-sync-worktrees"
+# `.` keeps panic and backtrace paths relative to the worktree root.
+REMAP_TARGET=.
+DRAIN_LIMIT=600
+CHECKOUT_LIMIT=300
+INCLUDE_RE='^[[:space:]]*include[[:space:]]*=.*"config\.local\.toml"'
+TAB="$(printf '\t')"
+unset SCCACHE_CONF SCCACHE_BASEDIRS
+
+# stderr, since functions print their results on stdout.
+log() { printf '%s %s\n' "$(date '+%F %T %Z')" "$*" >&2; }
+
+SCCACHE="$(plutil -extract ProgramArguments.0 raw -o - "$SERVER_PLIST" 2> /dev/null)"
+if [ -z "$SCCACHE" ]; then
+	log "$SERVER_PLIST names no sccache binary; run setup-shell-symlinks"
+	exit 1
+fi
+if [ ! -d "$BARE" ]; then
+	exit 0
+fi
+
+# flock(1) is not on macOS. A flock taken through an inherited descriptor belongs to the open
+# file both processes share, so it holds until this shell closes the descriptor.
+lock_fd() {
+	perl -MFcntl=:flock -e 'open(my $fh, ">&=", $ARGV[0]) or exit 2; flock($fh, $ARGV[1] ? LOCK_EX | LOCK_NB : LOCK_EX) or exit 1;' "$1" "${2:-}"
+}
+
+# Prints "<ready|initializing><TAB><root>" per worktree; git keeps a worktree locked as
+# "initializing" until its checkout finishes.
+list_worktrees() {
+	git -C "$BARE" worktree list --porcelain | awk -v tab="$TAB" '
+		function emit() { if (path != "" && !bare) print (init ? "initializing" : "ready") tab path; path = "" }
+		/^worktree / { emit(); path = substr($0, 10); bare = 0; init = 0; next }
+		$0 == "bare" { bare = 1; next }
+		$0 == "locked initializing" { init = 1; next }
+		END { emit() }'
+}
+
+# merge_key <file|-> <table> <key> <element|string> <match> <value>
+# Prints the TOML file with one key set, keeping every other line, table, and value. `element`
+# keeps the key's string array, drops elements starting with <match>, and appends <value>;
+# `string` sets the key to the string <value>. A missing file, table, or key is created. Exits 3
+# for a shape it does not edit: a multi-line value, a non-string value or element, a dotted or
+# inline key for the table, or a [target.*] rustflags, which replaces build.rustflags.
+merge_key() {
+	perl -e '
+		my ($path, $want_table, $key, $kind, $match, $value) = @ARGV;
+		my @lines;
+		if ($path eq "-") { @lines = <STDIN>; } elsif (open(my $fh, "<", $path)) { @lines = <$fh>; close $fh; }
+		my $str = qr/"(?:[^"\\]|\\.)*"|\x27[^\x27]*\x27/;
+		my $enc = sub { my $s = shift; $s =~ s/\\/\\\\/g; $s =~ s/"/\\"/g; "\"$s\"" };
+		my $dec = sub { my $s = shift; if ($s =~ /^"/) { $s = substr($s, 1, -1); $s =~ s/\\(.)/$1/g; } else { $s = substr($s, 1, -1); } $s };
+		my $key_re = qr/^(\s*)(?:\Q$key\E|"\Q$key\E")\s*=\s*(.*?)\s*$/;
+		my ($table, $table_at, $done) = ("", -1, 0);
+		for my $i (0 .. $#lines) {
+			my $l = $lines[$i];
+			if ($l =~ /^\s*\[\[/) { $table = "[[]]"; next; }
+			if ($l =~ /^\s*\[\s*([A-Za-z0-9_.-]+)\s*\]\s*(#.*)?$/) { $table = $1; $table_at = $i if $table eq $want_table; next; }
+			exit 3 if $table eq "" && $l =~ /^\s*\Q$want_table\E\s*[.=]/;
+			exit 3 if $key eq "rustflags" && $table =~ /^target\./ && $l =~ /^\s*rustflags\s*=/;
+			next unless $table eq $want_table && $l =~ $key_re;
+			my ($indent, $rhs) = ($1, $2);
+			my $new;
+			if ($kind eq "element") {
+				$rhs =~ /^\[(.*)\]\s*(#.*)?$/ or exit 3;
+				my ($inner, $comment) = ($1, defined $2 ? " $2" : "");
+				my @kept;
+				while ($inner =~ /\G\s*($str)\s*(?:,|$)/gc) { push @kept, $1; }
+				$inner =~ /\G\s*$/gc or exit 3;
+				@kept = grep { index($dec->($_), $match) != 0 } @kept;
+				$new = "[" . join(", ", @kept, $enc->($value)) . "]$comment";
+			} else {
+				$rhs =~ /^($str)\s*(#.*)?$/ or exit 3;
+				$new = $enc->($value) . (defined $2 ? " $2" : "");
+			}
+			$lines[$i] = "$indent$key = $new\n";
+			$done = 1;
+		}
+		my $entry = "$key = " . ($kind eq "element" ? "[" . $enc->($value) . "]" : $enc->($value)) . "\n";
+		if (!$done && $table_at >= 0) {
+			splice(@lines, $table_at + 1, 0, $entry);
+		} elsif (!$done && @lines) {
+			$lines[-1] .= "\n" unless $lines[-1] =~ /\n$/;
+			push @lines, "\n[$want_table]\n", $entry;
+		} elsif (!$done) {
+			push @lines, "# Written by com.fbartho.sccache-sync-worktrees (dotfiles repository).\n", "[$want_table]\n", $entry;
+		}
+		print @lines;
+	' "$@"
+}
+
+# Cargo loads the candidate through an absolute include from a scratch crate and checks it, so
+# includes relative to the candidate resolve as they will for the worktree.
+cargo_accepts() {
+	local crate="$STATE_DIR/validate"
+	mkdir -p "$crate/src" "$crate/.cargo"
+	[ -f "$crate/Cargo.toml" ] || printf '[package]\nname = "validate"\nversion = "0.1.0"\nedition = "2021"\n\n[lib]\npath = "src/lib.rs"\n' > "$crate/Cargo.toml"
+	: > "$crate/src/lib.rs"
+	printf 'include = [{ path = "%s" }]\n' "$1" > "$crate/.cargo/config.toml"
+	(cd "$crate" && env -u RUSTC_WRAPPER cargo check --offline --quiet > /dev/null 2>&1)
+}
+
+# Edits the worktree's remap element; prints the root when it belongs in basedirs.
+sync_worktree() {
+	local root="$1" dest="$1/.cargo/config.local.toml" merged tmp
+	[ -f "$root/.cargo/config.toml" ] || return 0
+	if ! merged="$(merge_key "$dest" build rustflags element "--remap-path-prefix=$root=" "--remap-path-prefix=$root=$REMAP_TARGET")"; then
+		log "left $dest alone: its build.rustflags has a shape this script does not edit"
+		return 0
+	fi
+	if [ "$(cat "$dest" 2> /dev/null)" != "$merged" ]; then
+		tmp="$(mktemp "$dest.XXXXXX")" || return 0
+		printf '%s\n' "$merged" > "$tmp"
+		chmod 644 "$tmp"
+		if ! cargo_accepts "$tmp"; then
+			rm -f "$tmp"
+			log "left $dest alone: Cargo rejects the edited file"
+			return 0
+		fi
+		log "edited $dest: $(diff <(cat "$dest" 2> /dev/null) "$tmp" | sed -n 's/^\([<>]\) /\1 /p' | tr '\n' ' ')"
+		mv -f "$tmp" "$dest"
+	fi
+	# Listing a root before its remap is in place gives it hits that carry another worktree's paths.
+	case "$root" in
+		*\"* | *\\*) log "not listing $root: its path needs TOML escaping" ;;
+		/*) grep -Eq "$INCLUDE_RE" "$root/.cargo/config.toml" && printf '%s\n' "$root" ;;
+		*) log "not listing $root: not an absolute path" ;;
+	esac
+}
+
+listed_roots() {
+	[ -f "$CONF" ] && sed -n 's/^[[:space:]]*"\(.*\)",$/\1/p' "$CONF"
+}
+
+# Adds roots to basedirs and never removes one: a stale root costs nothing.
+add_roots() {
+	local current all tmp
+	current="$(listed_roots | sort -u)"
+	all="$(printf '%s\n%s\n' "$current" "$1" | sed '/^$/d' | sort -u)"
+	[ "$all" != "$current" ] || [ ! -f "$CONF" ] || return 0
+	mkdir -p "$(dirname "$CONF")"
+	tmp="$(mktemp "$CONF.XXXXXX")" || return 0
+	{
+		echo "# Written by com.fbartho.sccache-sync-worktrees (dotfiles repository), which only adds roots."
+		echo "basedirs = ["
+		[ -n "$all" ] && printf '%s\n' "$all" | sed 's/.*/	"&",/'
+		echo "]"
+	} > "$tmp"
+	chmod 644 "$tmp"
+	# Every client and server loads this file and fails on a bad one, so sccache's own parser
+	# checks it before it replaces the live file.
+	if SCCACHE_CONF="$tmp" "$SCCACHE" --show-stats > /dev/null 2>&1 && mv -f "$tmp" "$CONF"; then
+		log "basedirs lists $(printf '%s' "$all" | grep -c .) roots"
+	else
+		rm -f "$tmp"
+		log "sccache rejected the new config file; kept $CONF"
+	fi
+}
+
+sync_all() {
+	local roots
+	exec 8>> "$STATE_DIR/sync.lock"
+	lock_fd 8
+	roots="$(list_worktrees | while IFS="$TAB" read -r state root; do
+		[ "$state" = ready ] && [ -d "$root" ] && sync_worktree "$root"
+	done)"
+	add_roots "$roots"
+	exec 8>&-
+}
+
+port_holder() { lsof -nP -t -iTCP:"${SCCACHE_SERVER_PORT:-4226}" -sTCP:LISTEN 2> /dev/null | head -1; }
+
+# Prints the live server's basedirs; fails when no server answers, since --show-stats then
+# reports this process's own configuration.
+server_roots() {
+	local json
+	json="$("$SCCACHE" --show-stats --stats-format json 2> /dev/null)" || return 1
+	printf '%s' "$json" | jq -e '.effective_cache_mode != null' > /dev/null || return 1
+	printf '%s' "$json" | jq -r '.basedirs[] | sub("/$"; "")'
+}
+
+missing_roots() {
+	local have
+	have="$(server_roots)" || {
+		listed_roots
+		return
+	}
+	listed_roots | while IFS= read -r r; do
+		printf '%s\n' "$have" | grep -Fxq -- "$r" || printf '%s\n' "$r"
+	done
+}
+
+client_count() {
+	pgrep -x sccache | awk -v s="$(port_holder)" '$1 != s' | grep -c .
+}
+
+# launchd's job has no KeepAlive, so it never fights a server a build started for the port;
+# kickstart starts it only when no server comes up on its own.
+restart_server() {
+	"$SCCACHE" --stop-server > /dev/null 2>&1
+	sleep 2
+	[ -n "$(port_holder)" ] || launchctl kickstart "$DOMAIN/$SERVER_LABEL"
+}
+
+roots_served() {
+	for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+		sleep 1
+		server_roots > /dev/null && [ -z "$(missing_roots)" ] && return 0
+	done
+	return 1
+}
+
+# A restart fails no compile; draining first only narrows the window in which a build's own
+# start races launchd's. A process that cannot take the lock leaves its roots to the holder,
+# whose restart reads the file as it then is.
+bounce() {
+	local deadline attempt
+	exec 9>> "$STATE_DIR/bounce.lock"
+	if ! lock_fd 9 nb; then
+		log "another restart is in progress"
+		exec 9>&-
+		return 0
+	fi
+	deadline=$(($(date +%s) + DRAIN_LIMIT))
+	while [ "$(client_count)" -gt 0 ]; do
+		if [ "$(date +%s)" -ge "$deadline" ]; then
+			log "compiles still running after ${DRAIN_LIMIT}s; restarting anyway"
+			break
+		fi
+		sleep 5
+		sync_all
+	done
+	for attempt in 1 2; do
+		log "restarting the server (attempt $attempt); missing: $(missing_roots | tr '\n' ' ')"
+		restart_server
+		if roots_served; then
+			log "server $(port_holder) lists every root"
+			exec 9>&-
+			return 0
+		fi
+	done
+	log "the server still lacks: $(missing_roots | tr '\n' ' ')"
+	exec 9>&-
+	return 1
+}
+
+ensure_excluded() {
+	local exclude="$BARE/info/exclude"
+	grep -Fxq '/.cargo/config.local.toml' "$exclude" 2> /dev/null && return 0
+	mkdir -p "$BARE/info"
+	printf '/.cargo/config.local.toml\n' >> "$exclude"
+	log "excluded /.cargo/config.local.toml in $exclude"
+}
+
+wait_for_checkouts() {
+	local deadline=$(($(date +%s) + CHECKOUT_LIMIT))
+	while list_worktrees | grep -q "^initializing$TAB" && [ "$(date +%s)" -lt "$deadline" ]; do
+		sleep 5
+	done
+}
+
+mkdir -p "$STATE_DIR"
+ensure_excluded
+wait_for_checkouts
+sync_all
+if [ -n "$(missing_roots)" ]; then
+	bounce
+fi
