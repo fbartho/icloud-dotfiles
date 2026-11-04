@@ -13,9 +13,10 @@ esac
 export SCCACHE_DIR="$HOME/.cache/sccache"
 export SCCACHE_CACHE_SIZE=200G
 export SCCACHE_IDLE_TIMEOUT=0
-# basedirs lives in sccache's default config file, which
-# launchd/libexec/com.fbartho.sccache-sync-worktrees writes. SCCACHE_CONF or SCCACHE_BASEDIRS
-# would give a server that a build starts some other list.
+# Each monorepo worktree's .cargo/config.local.toml sets SCCACHE_BASEDIRS for its own builds,
+# and every compile request carries it; the fallback list lives in sccache's default config file.
+# An exported SCCACHE_BASEDIRS would reach every other build's requests, and SCCACHE_CONF would
+# give servers another config file.
 unset SCCACHE_CONF SCCACHE_BASEDIRS
 # Proc-macro dylibs get an @rpath install name, so they are byte-identical across worktrees.
 export CARGO_PROFILE_DEV_RPATH=true
