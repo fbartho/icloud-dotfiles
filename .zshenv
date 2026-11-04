@@ -13,8 +13,18 @@ esac
 export SCCACHE_DIR="$HOME/.cache/sccache"
 export SCCACHE_CACHE_SIZE=200G
 export SCCACHE_IDLE_TIMEOUT=0
+# basedirs lives in sccache's default config file, which
+# launchd/libexec/com.fbartho.sccache-sync-worktrees writes. SCCACHE_CONF or SCCACHE_BASEDIRS
+# would give a server that a build starts some other list.
+unset SCCACHE_CONF SCCACHE_BASEDIRS
+# Proc-macro dylibs get an @rpath install name, so they are byte-identical across worktrees.
+export CARGO_PROFILE_DEV_RPATH=true
 # An absolute path, since a login shell reads this file before Homebrew is on PATH.
-# A RUSTC_WRAPPER the caller sets, even to empty, is kept.
+# A RUSTC_WRAPPER the caller sets, even to empty, is kept, except one naming a candidate
+# below, which a parent shell resolved and this file resolves again.
+case "${RUSTC_WRAPPER-}" in
+	"$CARGO_HOME/bin/sccache" | /opt/homebrew/bin/sccache | /usr/local/bin/sccache) unset RUSTC_WRAPPER ;;
+esac
 if [ -z "${RUSTC_WRAPPER+set}" ]; then
 	for _sccache in "$CARGO_HOME/bin/sccache" /opt/homebrew/bin/sccache /usr/local/bin/sccache "$(command -v sccache 2>/dev/null)"; do
 		if [ -n "$_sccache" ] && [ -x "$_sccache" ]; then
