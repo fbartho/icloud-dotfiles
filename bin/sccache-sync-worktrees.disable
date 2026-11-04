@@ -2,17 +2,11 @@
 # Backfills sccache's per-worktree settings across the monorepo's worktrees. Each worktree's
 # gitignored .cargo/config.local.toml gets a [build] rustflags element remapping its root, and,
 # when the worktree's .cargo/config.toml includes that file, [env] SCCACHE_BASEDIRS set to its
-# root, which every compile request carries to the server. Included roots are also added to
-# basedirs in sccache's default config file, the server's list for requests that carry none.
-# Never restarts the server.
+# root, which every compile request carries to the server. Never restarts the server.
 set -uo pipefail
 
 PATH="$HOME/.cargo/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 BARE="$HOME/Code/scl/monorepo/monorepo.git"
-SERVER_PLIST="$HOME/Library/LaunchAgents/com.fbartho.sccache-server.plist"
-# sccache's path when SCCACHE_CONF is unset, so every server reads it whatever its environment.
-# sccache falls back to ~/Library/Preferences/Mozilla.sccache/config only while this one is missing.
-CONF="$HOME/Library/Application Support/Mozilla.sccache/config"
 STATE_DIR="$HOME/Library/Caches/com.fbartho.sccache-sync-worktrees"
 # `.` keeps panic and backtrace paths relative to the worktree root.
 REMAP_TARGET=.
@@ -23,11 +17,6 @@ unset SCCACHE_CONF SCCACHE_BASEDIRS
 # stderr, since functions print their results on stdout.
 log() { printf '%s %s\n' "$(date '+%F %T %Z')" "$*" >&2; }
 
-SCCACHE="$(plutil -extract ProgramArguments.0 raw -o - "$SERVER_PLIST" 2> /dev/null)"
-if [ -z "$SCCACHE" ]; then
-	log "$SERVER_PLIST names no sccache binary; run setup-shell-symlinks"
-	exit 1
-fi
 if [ ! -d "$BARE" ]; then
 	exit 0
 fi
@@ -148,8 +137,7 @@ validation_works() {
 	return $ok
 }
 
-# Edits the worktree's remap element and SCCACHE_BASEDIRS in one write; prints the root when it
-# belongs in basedirs.
+# Edits the worktree's remap element and SCCACHE_BASEDIRS in one write.
 sync_worktree() {
 	local root="$1" dest="$1/.cargo/config.local.toml" merged with_env included="" tmp
 	[ -f "$root/.cargo/config.toml" ] || return 0
@@ -187,41 +175,6 @@ sync_worktree() {
 		log "edited $dest: $(diff <(cat "$dest" 2> /dev/null) "$tmp" | sed -n 's/^\([<>]\) /\1 /p' | tr '\n' ' ')"
 		mv -f "$tmp" "$dest"
 	fi
-	[ -n "$included" ] || return 0
-	case "$root" in
-		*\"* | *\\*) log "not listing $root in basedirs: its path needs TOML escaping" ;;
-		*) printf '%s\n' "$root" ;;
-	esac
-}
-
-listed_roots() {
-	[ -f "$CONF" ] && sed -n 's/^[[:space:]]*"\(.*\)",$/\1/p' "$CONF"
-}
-
-# Adds roots to basedirs and never removes one: a stale root costs nothing. The server reads the
-# file only at startup.
-add_roots() {
-	local current all tmp
-	current="$(listed_roots | sort -u)"
-	all="$(printf '%s\n%s\n' "$current" "$1" | sed '/^$/d' | sort -u)"
-	[ "$all" != "$current" ] || [ ! -f "$CONF" ] || return 0
-	mkdir -p "$(dirname "$CONF")"
-	tmp="$(mktemp "$CONF.XXXXXX")" || return 0
-	{
-		echo "# Written by bin/sccache-sync-worktrees (dotfiles repository), which only adds roots."
-		echo "basedirs = ["
-		[ -n "$all" ] && printf '%s\n' "$all" | sed 's/.*/	"&",/'
-		echo "]"
-	} > "$tmp"
-	chmod 644 "$tmp"
-	# Every client and server loads this file and fails on a bad one, so sccache's own parser
-	# checks it before it replaces the live file. --show-stats never starts a server.
-	if SCCACHE_CONF="$tmp" "$SCCACHE" --show-stats > /dev/null 2>&1 && mv -f "$tmp" "$CONF"; then
-		log "basedirs lists $(printf '%s' "$all" | grep -c .) roots"
-	else
-		rm -f "$tmp"
-		log "sccache rejected the new config file; kept $CONF"
-	fi
 }
 
 ensure_excluded() {
@@ -238,11 +191,10 @@ if ! validation_works; then
 	exit 1
 fi
 ensure_excluded
-roots="$(list_worktrees | while IFS="$TAB" read -r state root; do
+list_worktrees | while IFS="$TAB" read -r state root; do
 	if [ "$state" != ready ]; then
 		log "skipped $root: its checkout is still running"
 	elif [ -d "$root" ]; then
 		sync_worktree "$root"
 	fi
-done)"
-add_roots "$roots"
+done
