@@ -13,18 +13,23 @@ count() {
 		echo "no sccache server on port $port"
 		return 1
 	fi
-	# A wrapper (`…/sccache <compiler> <args>`) with a child compiles locally; one without a child
-	# waits, unless its compile is one of the server's children.
+	# A compiler under the server compiles a cache miss; one under a wrapper (`…/sccache <compiler>
+	# <args>`) compiles locally; one under anything else bypasses sccache. A wrapper with no compiler
+	# child waits, unless the server is compiling for it. Exiting processes show as `(rustc)` and
+	# fail the path match.
 	ps -axo pid=,ppid=,command= | awk -v s="$server" '
-		{ parent[$1] = $2 }
 		$3 ~ /\/sccache$/ && NF > 3 { client[$1] = 1 }
-		$2 == s { inserver++ }
+		$3 ~ /\/(rustc|clippy-driver|clang|clang\+\+|cc|c\+\+|gcc|g\+\+)$/ { compiler[$1] = $2 }
 		END {
-			for (p in parent) if (parent[p] in client) busy[parent[p]] = 1
-			for (c in client) { n++; if (!(c in busy)) idle++ }
+			for (p in compiler) {
+				if (compiler[p] == s) inserver++
+				else if (compiler[p] in client) { local++; busy[compiler[p]] = 1 }
+				else outside++
+			}
+			for (c in client) if (!(c in busy)) idle++
 			waiting = idle - inserver
 			if (waiting < 0) waiting = 0
-			printf "%d compiling in the server, %d compiling locally, %d waiting\n", inserver, n - idle, waiting
+			printf "%d compiling in the server, %d compiling locally, %d waiting, %d compiling outside sccache\n", inserver, local, waiting, outside
 		}'
 }
 
