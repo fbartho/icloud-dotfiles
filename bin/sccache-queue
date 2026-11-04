@@ -1,7 +1,7 @@
 #!/bin/bash
 # Counts sccache compiles by state from the process list; sccache reports no queue depth itself.
 #   sccache-queue                     one line
-#   sccache-queue --watch [seconds]   one line every interval (default 1) until interrupted
+#   sccache-queue --watch [seconds]   one line every interval (default 30) until interrupted
 set -uo pipefail
 
 port="${SCCACHE_SERVER_PORT:-4226}"
@@ -30,7 +30,7 @@ count() {
 
 case "${1:-}" in
 	--watch)
-		interval="${2:-1}"
+		interval="${2:-30}"
 		if ! [[ "$interval" =~ ^[0-9]*\.?[0-9]+$ ]]; then
 			echo "usage: sccache-queue [--watch [seconds]]" >&2
 			exit 2
