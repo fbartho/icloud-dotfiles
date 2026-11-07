@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+#
+# setup-herdr
+# Installs the Herdr app (~/Applications/Herdr.app) and herdr-core (~/.local/bin/herdr-core)
+# with Herdr's official installer, then checks both are signed by Herdr's Developer ID team.
+# Brewfile.basics installs the `herdr` CLI. Safe to run multiple times; --dry-run prints
+# what it would change.
+#
+
+set -euo pipefail
+
+usage() {
+	echo "Usage: setup-herdr [--dry-run]"
+}
+
+DRY_RUN=0
+case "${1:-}" in
+	"") ;;
+	--dry-run) DRY_RUN=1 ;;
+	-h | --help)
+		usage
+		exit 0
+		;;
+	*)
+		usage >&2
+		exit 2
+		;;
+esac
+
+INSTALLER_URL="https://releases.herdr.dev/app/install.sh"
+TEAM_ID="2W9652Q7QR"
+APP="$HOME/Applications/Herdr.app"
+CORE="$HOME/.local/bin/herdr-core"
+
+# Passes only for a bundle with this identifier, signed by Herdr's Developer ID team.
+verify_signature() {
+	local identifier="$1" bundle="$2"
+	if /usr/bin/codesign --verify --strict \
+		-R "=identifier \"$identifier\" and anchor apple generic and certificate leaf[subject.OU] = \"$TEAM_ID\"" \
+		"$bundle" 2>/dev/null; then
+		echo "✓ $bundle is signed by team $TEAM_ID"
+	else
+		echo "✗ $bundle is not signed by Herdr's team $TEAM_ID; delete it before opening it" >&2
+		return 1
+	fi
+}
+
+# The core's executable sits inside Herdr Core.app, which codesign checks as a whole.
+core_bundle() {
+	local executable
+	executable="$(readlink -f "$CORE")"
+	dirname "$(dirname "$(dirname "$executable")")"
+}
+
+# The installer reinstalls the app on every run, so it runs only when a piece is missing.
+if [ -d "$APP" ] && [ -e "$CORE" ]; then
+	echo "✓ Herdr app installed ($APP)"
+	echo "✓ herdr-core installed ($CORE)"
+else
+	[ -d "$APP" ] || echo "Herdr app is not installed"
+	[ -e "$CORE" ] || echo "herdr-core is not installed"
+	if [ "$DRY_RUN" = 1 ]; then
+		echo "  would run: curl -fsSL $INSTALLER_URL | sh"
+		echo "  would verify: the app and herdr-core are signed by team $TEAM_ID"
+		exit 0
+	fi
+	echo "Installing Herdr..."
+	tmp="$(mktemp -d)"
+	trap 'rm -rf "$tmp"' EXIT
+	# Downloaded whole before it runs, so a cut-off transfer never executes.
+	curl -fsSL "$INSTALLER_URL" -o "$tmp/install.sh"
+	sh "$tmp/install.sh"
+fi
+
+status=0
+verify_signature dev.herdr.app "$APP" || status=1
+if [ ! -e "$CORE" ]; then
+	echo "⚠ $CORE is missing; the Herdr app offers to install it when it opens"
+	exit "$status"
+fi
+case "$(readlink -f "$CORE")" in
+	*.app/Contents/MacOS/herdr-core) verify_signature dev.herdr.core "$(core_bundle)" || status=1 ;;
+	*) echo "⏭ $CORE is not inside Herdr Core.app; its signature is not checked" ;;
+esac
+exit "$status"
