@@ -1,0 +1,110 @@
+#!/usr/bin/env bash
+#
+# setup-macos-defaults
+# Writes Frederic's macOS preferences, skipping any already set.
+# Safe to run multiple times; --dry-run prints what it would change.
+# Trackpad and keyboard changes apply at the next login.
+#
+
+set -euo pipefail
+
+usage() {
+	echo "Usage: setup-macos-defaults [--dry-run]"
+}
+
+DRY_RUN=0
+case "${1:-}" in
+	"") ;;
+	--dry-run) DRY_RUN=1 ;;
+	-h | --help)
+		usage
+		exit 0
+		;;
+	*)
+		usage >&2
+		exit 2
+		;;
+esac
+
+CHANGED_DOMAINS=""
+
+# pref <domain> <key> <-bool|-int|-float|-string> <value>
+pref() {
+	local domain="$1" key="$2" type="$3" value="$4" expected current
+	expected="$value"
+	if [ "$type" = -bool ]; then
+		case "$value" in
+			true) expected=1 ;;
+			false) expected=0 ;;
+		esac
+	fi
+	current="$(defaults read "$domain" "$key" 2>/dev/null || true)"
+	if [ "$current" = "$expected" ]; then
+		echo "✓ $domain $key = $value"
+		return 0
+	fi
+	if [ "$DRY_RUN" = 1 ]; then
+		echo "  would set $domain $key: ${current:-(unset)} → $value"
+	else
+		defaults write "$domain" "$key" "$type" "$value"
+		echo "→ $domain $key = $value (was ${current:-unset})"
+	fi
+	CHANGED_DOMAINS="$CHANGED_DOMAINS $domain"
+}
+
+echo "=== Dock and Mission Control ==="
+pref com.apple.dock orientation -string left
+pref com.apple.dock tilesize -float 24
+pref com.apple.dock mru-spaces -bool false
+# Bottom-right hot corner puts the display to sleep.
+pref com.apple.dock wvous-br-corner -int 10
+pref com.apple.dock wvous-br-modifier -int 0
+
+echo ""
+echo "=== Keyboard and text ==="
+pref NSGlobalDomain KeyRepeat -int 2
+pref NSGlobalDomain InitialKeyRepeat -int 35
+# Tab moves focus between all controls.
+pref NSGlobalDomain AppleKeyboardUIMode -int 2
+pref NSGlobalDomain NSAutomaticPeriodSubstitutionEnabled -bool false
+pref NSGlobalDomain NSAutomaticCapitalizationEnabled -bool false
+
+echo ""
+echo "=== Appearance ==="
+pref NSGlobalDomain AppleInterfaceStyleSwitchesAutomatically -bool true
+
+echo ""
+echo "=== Trackpad ==="
+pref com.apple.AppleMultitouchTrackpad Clicking -bool true
+pref com.apple.driver.AppleBluetoothMultitouch.trackpad Clicking -bool true
+
+echo ""
+echo "=== Finder ==="
+pref com.apple.finder FXPreferredViewStyle -string clmv
+
+echo ""
+echo "=== Screenshots ==="
+screenshots="$HOME/Downloads/Screenshots"
+if [ ! -d "$screenshots" ]; then
+	if [ "$DRY_RUN" = 1 ]; then
+		echo "  would create $screenshots"
+	else
+		mkdir -p "$screenshots"
+		echo "→ $screenshots (created)"
+	fi
+fi
+# screencapture expands the tilde itself.
+# shellcheck disable=SC2088
+pref com.apple.screencapture location -string '~/Downloads/Screenshots'
+pref com.apple.screencapture disable-shadow -bool true
+
+echo ""
+echo "=== Xcode ==="
+pref com.apple.dt.Xcode ShowBuildOperationDuration -string YES
+pref com.apple.dt.Xcode DVTTextShowLineNumbers -bool true
+
+if [ "$DRY_RUN" = 0 ]; then
+	case "$CHANGED_DOMAINS" in *com.apple.dock*) killall Dock 2>/dev/null || true ;; esac
+	case "$CHANGED_DOMAINS" in *com.apple.finder*) killall Finder 2>/dev/null || true ;; esac
+	case "$CHANGED_DOMAINS" in *com.apple.screencapture*) killall SystemUIServer 2>/dev/null || true ;; esac
+fi
