@@ -1,2 +1,4 @@
 # nvm installs these into every Node it installs.
+@openai/codex
+agent-browser
 corepack

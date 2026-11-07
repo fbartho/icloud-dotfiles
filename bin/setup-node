@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+#
+# setup-node
+# Installs nvm and the latest LTS Node as nvm's default. nvm installs the global packages in
+# config/nvm/default-packages into every Node, so run bin/setup-shell-symlinks first.
+# Safe to run multiple times; --dry-run prints what it would change.
+#
+
+set -uo pipefail
+
+NVM_VERSION="v0.41.0"
+
+usage() {
+	echo "Usage: setup-node [--dry-run]"
+}
+
+DRY_RUN=0
+case "${1:-}" in
+	"") ;;
+	--dry-run) DRY_RUN=1 ;;
+	-h | --help)
+		usage
+		exit 0
+		;;
+	*)
+		usage >&2
+		exit 2
+		;;
+esac
+
+export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
+
+if [ -s "$NVM_DIR/nvm.sh" ]; then
+	echo "✓ nvm installed"
+elif [ "$DRY_RUN" = 1 ]; then
+	echo "nvm is not installed"
+	echo "  would run: curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/$NVM_VERSION/install.sh | PROFILE=/dev/null bash"
+	echo "  would run: nvm install --lts, then nvm alias default <that version>"
+	exit 0
+else
+	echo "Installing nvm $NVM_VERSION..."
+	# PROFILE=/dev/null keeps the installer out of shell configs; .shell-common.sh loads nvm.
+	curl -fsSL "https://raw.githubusercontent.com/nvm-sh/nvm/$NVM_VERSION/install.sh" | PROFILE=/dev/null bash || {
+		echo "setup-node: the nvm installer failed" >&2
+		exit 1
+	}
+fi
+
+# .shell-common.sh reads alias/default as a directory name under versions/node, so the alias
+# holds a concrete version, never lts/*.
+default_version=""
+if [ -r "$NVM_DIR/alias/default" ]; then
+	read -r default_version < "$NVM_DIR/alias/default"
+fi
+if [ -n "$default_version" ] && [ -d "$NVM_DIR/versions/node/$default_version" ]; then
+	echo "✓ default Node $default_version"
+	exit 0
+fi
+
+if [ ! -f "$NVM_DIR/default-packages" ]; then
+	echo "⚠ $NVM_DIR/default-packages is missing; run bin/setup-shell-symlinks first for the global npm packages"
+fi
+
+if [ "$DRY_RUN" = 1 ]; then
+	echo "No default Node"
+	echo "  would run: nvm install --lts, then nvm alias default <that version>"
+	exit 0
+fi
+
+# nvm.sh reads unset variables.
+set +u
+# shellcheck source=/dev/null
+. "$NVM_DIR/nvm.sh"
+echo "Installing the latest LTS Node..."
+nvm install --lts || {
+	echo "setup-node: nvm install --lts failed" >&2
+	exit 1
+}
+lts_version="$(nvm version 'lts/*')"
+nvm alias default "$lts_version" || exit 1
+echo "✓ default Node $lts_version"
