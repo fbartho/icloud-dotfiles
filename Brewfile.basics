@@ -1,25 +1,30 @@
 # Brewfile.basics - Essential packages for new machine setup
-# Generated 2025-12-06
+# Generated 2026-11-07
 # Re-run 'select-essential-packages' to update selections
 
 # Taps
-tap "github/gh"
-tap "hashicorp/tap"
-tap "homebrew/bundle"
-tap "homebrew/services"
-tap "nektos/tap"
-tap "pakerwreah/calendr"
-tap "swiftwasm/tap"
-tap "thoughtbot/formulae"
-tap "vapor/tap"
-tap "wix/brew"
+tap "cameroncooke/axe", trusted: true
+tap "oven-sh/bun", trusted: true
+tap "pakerwreah/calendr", trusted: true
+tap "stablyai/orca", trusted: true
+tap "thoughtbot/formulae", trusted: true
+tap "vapor/tap", trusted: true
+tap "vjeantet/tap", trusted: true
+tap "wix-incubator/brew", trusted: true
 
 # Formulae
 brew "act"
+brew "actionlint"
 brew "antidote"
+brew "apngasm"
+brew "awscli"
+brew "baguette"
 brew "bash"
 brew "bash-completion@2"
+brew "bat"
+brew "cameroncooke/axe/axe"
 brew "clang-format"
+brew "cliproxyapi"
 brew "cmake"
 brew "docker"
 brew "docker-compose"
@@ -30,44 +35,71 @@ brew "fzf"
 brew "gh"
 brew "git-crypt"
 brew "git-delta"
+brew "git-filter-repo"
 brew "git-lfs"
 brew "gnupg"
 brew "graphviz"
 brew "gti"
 brew "gum"
+brew "herdr"
 brew "htop"
 brew "imagemagick"
 brew "jq"
+brew "just"
+brew "lynx"
 brew "markdown"
 brew "mas"
 brew "netcat"
 brew "nushell"
+brew "oven-sh/bun/bun"
 brew "pandoc"
+brew "peekaboo"
 brew "pinentry-mac"
+brew "platformio"
+brew "pngquant"
+brew "protobuf"
 brew "pyenv"
 brew "rbenv"
+brew "resvg"
+brew "ripgrep"
 brew "rsync"
 brew "shellcheck"
+brew "shfmt"
 brew "starship"
+brew "swiftformat"
+brew "swiftlint"
+brew "temporal"
 brew "thoughtbot/formulae/gitsh"
+brew "tmux"
 brew "transmission-cli"
+brew "typst"
+brew "uv"
 brew "vapor/tap/vapor"
+brew "vjeantet/tap/alerter"
 brew "watchman"
 brew "wget"
-brew "wix/brew/applesimutils"
+brew "wix-incubator/brew/applesimutils"
+brew "xcodegen"
+brew "xcodes"
 
 # Casks
 cask "basictex"
-cask "calendr"
+cask "pakerwreah/calendr/calendr"
+cask "cmux"
+cask "docker-desktop"
 cask "figma"
 cask "fork"
 cask "ghostty"
+cask "inkscape"
 cask "keybase"
 cask "linear"
-cask "lynx"
 cask "lynx-whiteboard"
 cask "notion"
+cask "openpencil"
+cask "stablyai/orca/orca"
 cask "rar"
+cask "session-manager-plugin"
+cask "swiftbar"
 cask "syncthing-app"
 cask "visual-studio-code"
 cask "zed"
@@ -78,13 +110,18 @@ mas "Breathable", id: 1536296487
 mas "Calca", id: 635758264
 mas "Deckset", id: 847496013
 mas "Deliveries", id: 290986013
+mas "Developer", id: 640199958
 mas "Ivory", id: 6444602274
 mas "Keynote", id: 409183694
+mas "Marked 2", id: 890031187
 mas "Numbers", id: 409203825
 mas "Pages", id: 409201541
+mas "Postico", id: 1031280567
 mas "Slack", id: 803453959
 mas "Speedtest", id: 1153157709
 mas "Tailscale", id: 1475387142
+mas "TestFlight", id: 899247664
+mas "The Unarchiver", id: 425424353
 mas "uBlock Origin Lite", id: 6745342698
 mas "Unsplash Wallpapers", id: 1284863847
-
+mas "Xcode", id: 497799835
