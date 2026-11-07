@@ -52,9 +52,44 @@ Now, run the initial setup script (which you can review
 $ ~/Library/Mobile\ Documents/com~apple~CloudDocs/dotfiles/bin/setup-new-mac
 ```
 
-In my case, this sets up my symlinks, installs/updates my brew formulas,
-sets up Node & Ruby, mounts my encrypted dotfiles and then sources my bash
-profile.
+In my case, this sets up my symlinks, installs or updates Homebrew and `Brewfile.basics` (formulae, casks, and Mac App Store apps), writes my macOS preferences, installs Rust and my global cargo and uv tools, installs nvm and Node with my global npm packages, installs Claude Code, and mounts my encrypted dotfiles. Every step checks before acting, so it is safe to re-run.
+
+What it installs is listed in these files:
+
+| File | Installed by |
+|---|---|
+| `Brewfile.basics` | `brew bundle install` |
+| `Brewfile.globals` (cargo and uv tools) | `brew bundle install`, after `bin/setup-rust` |
+| `config/rust/rust-toolchain.toml` (toolchain, components, targets) | `bin/setup-rust` |
+| `config/nvm/default-packages` (global npm packages) | `bin/setup-node`, through nvm |
+| macOS preferences | `bin/setup-macos-defaults` |
+
+`setup-rust`, `setup-node`, and `setup-macos-defaults` also run on their own and take `--dry-run`. `brew bundle check --verbose --file=<Brewfile>` reports what a Brewfile would change.
+
+### Before setup-new-mac: Apple Account and iCloud
+
+Apple Account sign-in, iCloud services, iMessage, and Find My can only be set in System Settings and the apps themselves; no script turns them on. Do these in order on a new Mac:
+
+1. In Setup Assistant, sign in with your Apple Account.
+2. In System Settings > your name > iCloud, turn on iCloud Drive and leave Desktop & Documents Folders off. Turn Photos off. Leave the other iCloud services off unless you want them.
+3. In the same iCloud pane, turn on Find My Mac. It needs Location Services, in Privacy & Security.
+4. Wait for iCloud Drive to download `dotfiles`, then in Finder right-click iCloud Drive > `dotfiles` and choose Keep Downloaded, since launchd and the setup scripts read these files directly. On the first Mac, clone the repository there as in step 1 above.
+5. In Messages > Settings > iMessage, sign in.
+6. In the App Store, sign in. `brew bundle` installs the Mac App Store apps through `mas`, which cannot sign in on its own.
+7. Run `setup-new-mac`. Approve the Command Line Tools, `sudo`, and Terminal's iCloud Drive access prompts.
+
+### After setup-new-mac
+
+1. Run `chsh -s /bin/zsh`, and set Ghostty's `command = /opt/homebrew/bin/fish`.
+2. Add the Dvorak input source in System Settings > Keyboard > Input Sources.
+3. Run `install-launchd` to review the launchd jobs, then `install-launchd --install`.
+4. Log out and back in, so the keyboard and trackpad preferences apply.
+
+### Not covered
+
+- Crates built from a local checkout, such as a patched `sccache`, are rebuilt by hand; `setup-rust` installs the crates.io `sccache` only when none is installed.
+- VS Code and Zed extensions come from each editor's settings sync.
+- Projects install their own pinned toolchains, Node versions, and Bun versions.
 
 ## Pre-commit hook
 
