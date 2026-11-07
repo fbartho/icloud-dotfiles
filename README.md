@@ -52,7 +52,7 @@ Now, run the initial setup script (which you can review
 $ ~/Library/Mobile\ Documents/com~apple~CloudDocs/dotfiles/bin/setup-new-mac
 ```
 
-In my case, this sets up my symlinks, installs or updates Homebrew and `Brewfile.basics` (formulae, casks, and Mac App Store apps), writes my macOS preferences, installs Rust and my global cargo and uv tools, installs nvm and Node with my global npm packages, installs Claude Code, and mounts my encrypted dotfiles. Every step checks before acting, so it is safe to re-run.
+In my case, this sets up my symlinks, installs or updates Homebrew and `Brewfile.basics` (formulae, casks, and Mac App Store apps), writes my macOS preferences, installs Rust and my global cargo and uv tools, installs nvm and Node with my global npm packages, installs Claude Code and the Herdr app, and mounts my encrypted dotfiles, running the setup helper inside them when they are already mounted. Every step checks before acting, so it is safe to re-run.
 
 What it installs is listed in these files:
 
@@ -61,10 +61,13 @@ What it installs is listed in these files:
 | `Brewfile.basics` | `brew bundle install` |
 | `Brewfile.globals` (cargo and uv tools) | `brew bundle install`, after `bin/setup-rust` |
 | `config/rust/rust-toolchain.toml` (toolchain, components, targets) | `bin/setup-rust` |
+| `sccache`, from the `fb/request-scoped-basedirs` branch of `fbartho/sccache` | `bin/setup-rust`, when no `sccache` is installed |
 | `config/nvm/default-packages` (global npm packages) | `bin/setup-node`, through nvm |
 | macOS preferences | `bin/setup-macos-defaults` |
+| Herdr app and herdr-core (Herdr's official installer) | `bin/setup-herdr` |
+| Claude Code seed settings (`claude-seed/` on the encrypted volume) | `/Volumes/secure-dotfiles/setup-new-mac` |
 
-`setup-rust`, `setup-node`, and `setup-macos-defaults` also run on their own and take `--dry-run`. `brew bundle check --verbose --file=<Brewfile>` reports what a Brewfile would change.
+`setup-rust`, `setup-node`, `setup-herdr`, `setup-macos-defaults`, and the encrypted volume's `setup-new-mac` also run on their own and take `--dry-run`. `brew bundle check --verbose --file=<Brewfile>` reports what a Brewfile would change.
 
 ### Before setup-new-mac: Apple Account and iCloud
 
@@ -80,14 +83,13 @@ Apple Account sign-in, iCloud services, iMessage, and Find My can only be set in
 
 ### After setup-new-mac
 
-1. Run `chsh -s /bin/zsh`, and set Ghostty's `command = /opt/homebrew/bin/fish`.
+1. If `setup-new-mac` opened `secure.dmg` rather than finding it mounted, enter its password, then run `/Volumes/secure-dotfiles/setup-new-mac`. It copies the Claude Code seed, `settings.json` and `CLAUDE.md`, into `~/.claude/` where none exists; `claude-seed/README.md` on the volume explains refreshing the seed.
 2. Add the Dvorak input source in System Settings > Keyboard > Input Sources.
 3. Run `install-launchd` to review the launchd jobs, then `install-launchd --install`.
 4. Log out and back in, so the keyboard and trackpad preferences apply.
 
 ### Not covered
 
-- Crates built from a local checkout, such as a patched `sccache`, are rebuilt by hand; `setup-rust` installs the crates.io `sccache` only when none is installed.
 - VS Code and Zed extensions come from each editor's settings sync.
 - Projects install their own pinned toolchains, Node versions, and Bun versions.
 

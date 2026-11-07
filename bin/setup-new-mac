@@ -126,6 +126,10 @@ else
 	curl -fsSL https://claude.ai/install.sh | bash
 fi
 
+echo ""
+echo "=== Herdr ==="
+"$DOTFILES_DIR/bin/setup-herdr"
+
 # Add shells to /etc/shells if needed
 echo ""
 echo "=== Registering shells ==="
@@ -140,14 +144,23 @@ for shell in /opt/homebrew/bin/fish /opt/homebrew/bin/nu; do
 	fi
 done
 
-# Mount secure dotfiles
+# Mount secure dotfiles. `open` returns before the password prompt is answered, so a volume
+# mounted here gets its helper run as a next step.
+SECURE_HELPER=/Volumes/secure-dotfiles/setup-new-mac
+secure_pending=0
 echo ""
 echo "=== Secure dotfiles ==="
 if [ -d /Volumes/secure-dotfiles ]; then
 	echo "✓ Secure dotfiles already mounted"
+	if [ -x "$SECURE_HELPER" ]; then
+		"$SECURE_HELPER"
+	else
+		echo "⚠ $SECURE_HELPER not found"
+	fi
 elif [ -f "$DOTFILES_DIR/secure.dmg" ]; then
 	echo "Opening secure dotfiles..."
 	open "$DOTFILES_DIR/secure.dmg"
+	secure_pending=1
 else
 	echo "⚠ secure.dmg not found"
 fi
@@ -156,8 +169,11 @@ echo ""
 echo "=== Setup complete ==="
 echo ""
 echo "Next steps (README.md, \"After setup-new-mac\"):"
-echo "  1. Run 'chsh -s /bin/zsh' to set zsh as login shell"
-echo "  2. Configure Ghostty to launch fish: command = /opt/homebrew/bin/fish"
-echo "  3. Add the Dvorak input source in System Settings > Keyboard > Input Sources"
-echo "  4. Run 'install-launchd' to review the launchd jobs"
-echo "  5. Log out and back in for the keyboard and trackpad preferences, then open a new terminal"
+step=1
+if [ "$secure_pending" = 1 ]; then
+	echo "  $step. Once secure-dotfiles mounts, run '$SECURE_HELPER'"
+	step=$((step + 1))
+fi
+echo "  $step. Add the Dvorak input source in System Settings > Keyboard > Input Sources"
+echo "  $((step + 1)). Run 'install-launchd' to review the launchd jobs"
+echo "  $((step + 2)). Log out and back in for the keyboard and trackpad preferences, then open a new terminal"
