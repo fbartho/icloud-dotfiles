@@ -71,21 +71,6 @@ else
 	echo "✓ .ssh/config (created)"
 fi
 
-# Run shell symlinks setup (for config directories)
-echo ""
-echo "=== Setting up shell configs ==="
-if [ -x "$DOTFILES_DIR/bin/setup-shell-symlinks" ]; then
-	"$DOTFILES_DIR/bin/setup-shell-symlinks"
-fi
-
-# Set macOS defaults
-echo ""
-echo "=== Setting macOS defaults ==="
-
-# Disable shadows on window screenshots
-defaults write com.apple.screencapture disable-shadow -bool true
-echo "✓ Disabled screenshot shadows"
-
 # Install Homebrew if needed
 echo ""
 echo "=== Homebrew ==="
@@ -98,7 +83,7 @@ else
 	eval "$(/opt/homebrew/bin/brew shellenv)"
 fi
 
-# Install packages from Brewfile.basics
+# Install packages from Brewfile.basics; its mas entries need the App Store signed in.
 echo ""
 echo "=== Installing essential packages ==="
 if [ -f "$DOTFILES_DIR/Brewfile.basics" ]; then
@@ -108,15 +93,37 @@ else
 	exit 1
 fi
 
-# Install Rust toolchain if needed
+echo ""
+echo "=== macOS preferences ==="
+"$DOTFILES_DIR/bin/setup-macos-defaults"
+
 echo ""
 echo "=== Rust toolchain ==="
-if command -v rustc &>/dev/null; then
-	echo "✓ Rust toolchain installed"
+"$DOTFILES_DIR/bin/setup-rust"
+export PATH="$HOME/.cargo/bin:$PATH"
+
+# Cargo and uv installs; after setup-rust, so brew bundle finds rustup's cargo.
+echo ""
+echo "=== Global cargo and uv installs ==="
+brew bundle install --file="$DOTFILES_DIR/Brewfile.globals"
+
+# After setup-rust, so the sccache launchd job finds sccache; before setup-node, which
+# needs nvm's default-packages linked.
+echo ""
+echo "=== Setting up shell configs ==="
+"$DOTFILES_DIR/bin/setup-shell-symlinks"
+
+echo ""
+echo "=== Node ==="
+"$DOTFILES_DIR/bin/setup-node"
+
+echo ""
+echo "=== Claude Code ==="
+if [ -x "$HOME/.local/bin/claude" ] || command -v claude &>/dev/null; then
+	echo "✓ Claude Code installed"
 else
-	echo "Installing Rust via rustup..."
-	curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
-	source "$HOME/.cargo/env"
+	echo "Installing Claude Code..."
+	curl -fsSL https://claude.ai/install.sh | bash
 fi
 
 # Add shells to /etc/shells if needed
@@ -148,7 +155,9 @@ fi
 echo ""
 echo "=== Setup complete ==="
 echo ""
-echo "Next steps:"
+echo "Next steps (README.md, \"After setup-new-mac\"):"
 echo "  1. Run 'chsh -s /bin/zsh' to set zsh as login shell"
 echo "  2. Configure Ghostty to launch fish: command = /opt/homebrew/bin/fish"
-echo "  3. Open a new terminal to test"
+echo "  3. Add the Dvorak input source in System Settings > Keyboard > Input Sources"
+echo "  4. Run 'install-launchd' to review the launchd jobs"
+echo "  5. Log out and back in for the keyboard and trackpad preferences, then open a new terminal"
