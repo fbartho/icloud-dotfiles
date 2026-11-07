@@ -28,6 +28,7 @@ link_file() {
     elif [ -e "$dest" ]; then
         echo "⚠ $dest exists but is not a symlink - skipping (backup manually if needed)"
     elif [ -e "$src" ] || [ -d "$src" ]; then
+        mkdir -p "$(dirname "$dest")"
         ln -s "$src" "$dest"
         echo "→ $dest (created)"
     else
@@ -58,6 +59,7 @@ write_sccache_plist() {
     local log="$HOME/Library/Logs/sccache-server.log"
     local settings sccache dir size idle
 
+    # shellcheck disable=SC2016 # the inner zsh expands these
     settings="$(env -u RUSTC_WRAPPER HOME="$HOME" zsh -fc 'source "$1" && print -r -- "$RUSTC_WRAPPER" && print -r -- "$SCCACHE_DIR" && print -r -- "$SCCACHE_CACHE_SIZE" && print -r -- "$SCCACHE_IDLE_TIMEOUT"' zsh "$DOTFILES_DIR/.zshenv")" || {
         echo "⏭ $dest (could not read $DOTFILES_DIR/.zshenv)"
         return 0
