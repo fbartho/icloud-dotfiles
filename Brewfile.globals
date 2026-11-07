@@ -2,7 +2,7 @@
 # Install only after bin/setup-rust: with no cargo on PATH, brew bundle installs Homebrew's rust
 # formula, which competes with rustup.
 # Check with: brew bundle check --verbose --file=Brewfile.globals
-# bin/setup-rust installs sccache.
+# bin/setup-rust installs sccache from the fbartho/sccache fork, not crates.io.
 
 # Cargo (crates.io, `cargo install --locked`)
 cargo "aws_workload_credentials_provider"

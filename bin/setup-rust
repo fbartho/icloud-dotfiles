@@ -2,7 +2,8 @@
 #
 # setup-rust
 # Installs rustup and the toolchain, components, and targets listed in
-# config/rust/rust-toolchain.toml, makes that toolchain the default, and installs sccache.
+# config/rust/rust-toolchain.toml, makes that toolchain the default, and installs sccache
+# from the fork branch that carries request-scoped SCCACHE_BASEDIRS.
 # Safe to run multiple times; --dry-run prints what it would change.
 #
 
@@ -28,6 +29,11 @@ esac
 
 DOTFILES_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
 TOOLCHAIN_FILE="$DOTFILES_DIR/config/rust/rust-toolchain.toml"
+# Monorepo worktrees set SCCACHE_BASEDIRS per build, which only this branch honors
+# (mozilla/sccache#2981).
+SCCACHE_REPO="https://github.com/fbartho/sccache"
+SCCACHE_BRANCH="fb/request-scoped-basedirs"
+SCCACHE_INSTALL=(cargo install --locked --git "$SCCACHE_REPO" --branch "$SCCACHE_BRANCH" sccache)
 
 export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
 export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
@@ -67,7 +73,7 @@ elif [ "$DRY_RUN" = 1 ]; then
 	echo "  would run: curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path --default-toolchain none"
 	echo "  would run: rustup toolchain install $channel --profile $profile -c $(join_commas <<< "$components") -t $(join_commas <<< "$targets")"
 	echo "  would run: rustup default $channel"
-	echo "  would run: cargo install --locked sccache"
+	echo "  would run: ${SCCACHE_INSTALL[*]}"
 	exit 0
 else
 	echo "Installing rustup..."
@@ -118,10 +124,10 @@ else
 	run rustup default "$channel"
 fi
 
-# Any sccache already installed stays, such as a local build with unreleased patches.
+# Any sccache already installed stays, such as a newer local build.
 if command -v sccache >/dev/null 2>&1; then
 	echo "✓ sccache installed ($(command -v sccache))"
 else
-	echo "Installing sccache from crates.io..."
-	run cargo install --locked sccache
+	echo "Installing sccache from $SCCACHE_REPO ($SCCACHE_BRANCH)..."
+	run "${SCCACHE_INSTALL[@]}"
 fi
