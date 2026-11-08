@@ -1,0 +1,133 @@
+#!/usr/bin/env bash
+#
+# setup-rust
+# Installs rustup and the toolchain, components, and targets listed in
+# config/rust/rust-toolchain.toml, makes that toolchain the default, and installs sccache
+# from the fork branch that carries request-scoped SCCACHE_BASEDIRS.
+# Safe to run multiple times; --dry-run prints what it would change.
+#
+
+set -euo pipefail
+
+usage() {
+	echo "Usage: setup-rust [--dry-run]"
+}
+
+DRY_RUN=0
+case "${1:-}" in
+	"") ;;
+	--dry-run) DRY_RUN=1 ;;
+	-h | --help)
+		usage
+		exit 0
+		;;
+	*)
+		usage >&2
+		exit 2
+		;;
+esac
+
+DOTFILES_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+TOOLCHAIN_FILE="$DOTFILES_DIR/config/rust/rust-toolchain.toml"
+# Monorepo worktrees set SCCACHE_BASEDIRS per build, which only this branch honors
+# (mozilla/sccache#2981).
+SCCACHE_REPO="https://github.com/fbartho/sccache"
+SCCACHE_BRANCH="fb/request-scoped-basedirs"
+SCCACHE_INSTALL=(cargo install --locked --git "$SCCACHE_REPO" --branch "$SCCACHE_BRANCH" sccache)
+
+export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
+export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
+export PATH="$CARGO_HOME/bin:$PATH"
+
+run() {
+	if [ "$DRY_RUN" = 1 ]; then
+		echo "  would run: $*"
+	else
+		"$@"
+	fi
+}
+
+# Prints the quoted values of a one-line `key = "…"` or `key = ["…", …]` entry, one per line.
+toml_values() {
+	sed -n "s/^$1 *= *//p" "$TOOLCHAIN_FILE" | grep -o '"[^"]*"' | tr -d '"'
+}
+
+join_commas() {
+	paste -sd, -
+}
+
+channel="$(toml_values channel)"
+profile="$(toml_values profile)"
+components="$(toml_values components)"
+targets="$(toml_values targets)"
+
+if [ -z "$channel" ] || [ -z "$profile" ]; then
+	echo "setup-rust: $TOOLCHAIN_FILE needs channel and profile" >&2
+	exit 1
+fi
+
+if command -v rustup >/dev/null 2>&1; then
+	echo "✓ rustup installed"
+elif [ "$DRY_RUN" = 1 ]; then
+	echo "rustup is not installed"
+	echo "  would run: curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path --default-toolchain none"
+	echo "  would run: rustup toolchain install $channel --profile $profile -c $(join_commas <<< "$components") -t $(join_commas <<< "$targets")"
+	echo "  would run: rustup default $channel"
+	echo "  would run: ${SCCACHE_INSTALL[*]}"
+	exit 0
+else
+	echo "Installing rustup..."
+	# The dotfiles' shell configs already put ~/.cargo/bin on PATH.
+	curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path --default-toolchain none
+fi
+
+if rustup toolchain list | grep -q "^$channel-"; then
+	echo "✓ $channel toolchain installed"
+
+	installed_components="$(rustup component list --installed --toolchain "$channel")"
+	missing_components=""
+	for component in $components; do
+		# Installed names may carry a host suffix, as in clippy-aarch64-apple-darwin.
+		grep -Eq "^$component(-|\$)" <<< "$installed_components" || missing_components="$missing_components $component"
+	done
+	if [ -n "$missing_components" ]; then
+		echo "Adding components:$missing_components"
+		# shellcheck disable=SC2086 # one argument per component
+		run rustup component add --toolchain "$channel" $missing_components
+	else
+		echo "✓ components: $(join_commas <<< "$components")"
+	fi
+
+	installed_targets="$(rustup target list --installed --toolchain "$channel")"
+	missing_targets=""
+	for target in $targets; do
+		grep -qx "$target" <<< "$installed_targets" || missing_targets="$missing_targets $target"
+	done
+	if [ -n "$missing_targets" ]; then
+		echo "Adding targets:$missing_targets"
+		# shellcheck disable=SC2086 # one argument per target
+		run rustup target add --toolchain "$channel" $missing_targets
+	else
+		echo "✓ targets: $(join_commas <<< "$targets")"
+	fi
+else
+	echo "Installing the $channel toolchain..."
+	run rustup toolchain install "$channel" --profile "$profile" --no-self-update \
+		-c "$(join_commas <<< "$components")" -t "$(join_commas <<< "$targets")"
+fi
+
+# `rustup default` exits nonzero when no default is set.
+if rustup default 2>/dev/null | grep -q "^$channel-"; then
+	echo "✓ $channel is the default toolchain"
+else
+	echo "Setting the default toolchain to $channel..."
+	run rustup default "$channel"
+fi
+
+# Any sccache already installed stays, such as a newer local build.
+if command -v sccache >/dev/null 2>&1; then
+	echo "✓ sccache installed ($(command -v sccache))"
+else
+	echo "Installing sccache from $SCCACHE_REPO ($SCCACHE_BRANCH)..."
+	run "${SCCACHE_INSTALL[@]}"
+fi

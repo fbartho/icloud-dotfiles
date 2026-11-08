@@ -1,0 +1,26 @@
+# Brewfile.globals - global installs from language package managers
+# Install only after bin/setup-rust: with no cargo on PATH, brew bundle installs Homebrew's rust
+# formula, which competes with rustup.
+# Check with: brew bundle check --verbose --file=Brewfile.globals
+# bin/setup-rust installs sccache from the fbartho/sccache fork, not crates.io.
+
+# Cargo (crates.io, `cargo install --locked`)
+cargo "aws_workload_credentials_provider"
+cargo "boltffi_cli"
+cargo "cargo-bundle"
+cargo "cargo-clean-all"
+cargo "cargo-component"
+cargo "cargo-edit"
+cargo "cargo-info"
+cargo "cargo-insta"
+cargo "cargo-nextest"
+cargo "cargo-outdated"
+cargo "cargo-update"
+cargo "cargo-watch"
+cargo "esp-generate"
+cargo "espflash"
+cargo "espup"
+cargo "rust-script"
+
+# uv tools
+uv "ruff"

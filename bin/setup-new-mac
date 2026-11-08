@@ -71,21 +71,6 @@ else
 	echo "✓ .ssh/config (created)"
 fi
 
-# Run shell symlinks setup (for config directories)
-echo ""
-echo "=== Setting up shell configs ==="
-if [ -x "$DOTFILES_DIR/bin/setup-shell-symlinks" ]; then
-	"$DOTFILES_DIR/bin/setup-shell-symlinks"
-fi
-
-# Set macOS defaults
-echo ""
-echo "=== Setting macOS defaults ==="
-
-# Disable shadows on window screenshots
-defaults write com.apple.screencapture disable-shadow -bool true
-echo "✓ Disabled screenshot shadows"
-
 # Install Homebrew if needed
 echo ""
 echo "=== Homebrew ==="
@@ -98,7 +83,7 @@ else
 	eval "$(/opt/homebrew/bin/brew shellenv)"
 fi
 
-# Install packages from Brewfile.basics
+# Install packages from Brewfile.basics; its mas entries need the App Store signed in.
 echo ""
 echo "=== Installing essential packages ==="
 if [ -f "$DOTFILES_DIR/Brewfile.basics" ]; then
@@ -108,16 +93,42 @@ else
 	exit 1
 fi
 
-# Install Rust toolchain if needed
+echo ""
+echo "=== macOS preferences ==="
+"$DOTFILES_DIR/bin/setup-macos-defaults"
+
 echo ""
 echo "=== Rust toolchain ==="
-if command -v rustc &>/dev/null; then
-	echo "✓ Rust toolchain installed"
+"$DOTFILES_DIR/bin/setup-rust"
+export PATH="$HOME/.cargo/bin:$PATH"
+
+# Cargo and uv installs; after setup-rust, so brew bundle finds rustup's cargo.
+echo ""
+echo "=== Global cargo and uv installs ==="
+brew bundle install --file="$DOTFILES_DIR/Brewfile.globals"
+
+# After setup-rust, so the sccache launchd job finds sccache; before setup-node, which
+# needs nvm's default-packages linked.
+echo ""
+echo "=== Setting up shell configs ==="
+"$DOTFILES_DIR/bin/setup-shell-symlinks"
+
+echo ""
+echo "=== Node ==="
+"$DOTFILES_DIR/bin/setup-node"
+
+echo ""
+echo "=== Claude Code ==="
+if [ -x "$HOME/.local/bin/claude" ] || command -v claude &>/dev/null; then
+	echo "✓ Claude Code installed"
 else
-	echo "Installing Rust via rustup..."
-	curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
-	source "$HOME/.cargo/env"
+	echo "Installing Claude Code..."
+	curl -fsSL https://claude.ai/install.sh | bash
 fi
+
+echo ""
+echo "=== Herdr ==="
+"$DOTFILES_DIR/bin/setup-herdr"
 
 # Add shells to /etc/shells if needed
 echo ""
@@ -133,14 +144,23 @@ for shell in /opt/homebrew/bin/fish /opt/homebrew/bin/nu; do
 	fi
 done
 
-# Mount secure dotfiles
+# Mount secure dotfiles. `open` returns before the password prompt is answered, so a volume
+# mounted here gets its helper run as a next step.
+SECURE_HELPER=/Volumes/secure-dotfiles/setup-new-mac
+secure_pending=0
 echo ""
 echo "=== Secure dotfiles ==="
 if [ -d /Volumes/secure-dotfiles ]; then
 	echo "✓ Secure dotfiles already mounted"
+	if [ -x "$SECURE_HELPER" ]; then
+		"$SECURE_HELPER"
+	else
+		echo "⚠ $SECURE_HELPER not found"
+	fi
 elif [ -f "$DOTFILES_DIR/secure.dmg" ]; then
 	echo "Opening secure dotfiles..."
 	open "$DOTFILES_DIR/secure.dmg"
+	secure_pending=1
 else
 	echo "⚠ secure.dmg not found"
 fi
@@ -148,7 +168,12 @@ fi
 echo ""
 echo "=== Setup complete ==="
 echo ""
-echo "Next steps:"
-echo "  1. Run 'chsh -s /bin/zsh' to set zsh as login shell"
-echo "  2. Configure Ghostty to launch fish: command = /opt/homebrew/bin/fish"
-echo "  3. Open a new terminal to test"
+echo "Next steps (README.md, \"After setup-new-mac\"):"
+step=1
+if [ "$secure_pending" = 1 ]; then
+	echo "  $step. Once secure-dotfiles mounts, run '$SECURE_HELPER'"
+	step=$((step + 1))
+fi
+echo "  $step. Add the Dvorak input source in System Settings > Keyboard > Input Sources"
+echo "  $((step + 1)). Run 'install-launchd' to review the launchd jobs"
+echo "  $((step + 2)). Log out and back in for the keyboard and trackpad preferences, then open a new terminal"

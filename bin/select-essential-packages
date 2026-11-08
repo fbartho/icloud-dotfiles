@@ -74,7 +74,7 @@ while IFS= read -r item; do
 	[[ -n "$item" ]] && CASKS_FLAGS+=("--selected=$item")
 done <<< "$(get_existing cask)"
 
-CASKS_LIST=$(brew list --cask)
+CASKS_LIST=$(brew list --cask --full-name)
 if [[ -n "$CASKS_LIST" ]]; then
 	CASKS=$(echo "$CASKS_LIST" | gum choose --no-limit --height=20 --header="Select essential casks:" "${CASKS_FLAGS[@]}")
 else
@@ -113,7 +113,12 @@ EOF
 if [[ -n "$TAPS" ]]; then
 	echo "# Taps" >> "$OUTPUT"
 	echo "$TAPS" | while read -r tap; do
-		[[ -n "$tap" ]] && echo "tap \"$tap\"" >> "$OUTPUT"
+		[[ -z "$tap" ]] && continue
+		# Homebrew refuses to load formulae and casks from an untrusted third-party tap.
+		case "$tap" in
+			homebrew/*) echo "tap \"$tap\"" >> "$OUTPUT" ;;
+			*) echo "tap \"$tap\", trusted: true" >> "$OUTPUT" ;;
+		esac
 	done
 	echo "" >> "$OUTPUT"
 fi
