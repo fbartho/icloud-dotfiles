@@ -52,7 +52,7 @@ xml_escape() {
 #   launchctl bootout gui/$(id -u)/com.fbartho.sccache-server
 #   launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.fbartho.sccache-server.plist
 # KeepAlive restarts the server whenever it exits: a build that finds no server starts
-# one carrying the build's environment (Xcode's deployment targets break C build scripts).
+# one carrying the build's environment (exported Apple deployment targets break C build scripts).
 # While a build-started server holds the port, each restart fails and retries after
 # ThrottleInterval until that server's idle timeout stops it.
 write_sccache_plist() {
