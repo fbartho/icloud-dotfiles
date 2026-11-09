@@ -51,9 +51,10 @@ xml_escape() {
 # server; check that no compile is running first:
 #   launchctl bootout gui/$(id -u)/com.fbartho.sccache-server
 #   launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.fbartho.sccache-server.plist
-# The job has no KeepAlive, so it never fights a server a build started for the port.
-# After `sccache --stop-server`, the next build starts a server, or
-# `launchctl kickstart gui/$(id -u)/com.fbartho.sccache-server` does.
+# KeepAlive restarts the server whenever it exits: a build that finds no server starts
+# one carrying the build's environment (Xcode's deployment targets break C build scripts).
+# While a build-started server holds the port, each restart fails and retries after
+# ThrottleInterval until that server's idle timeout stops it.
 write_sccache_plist() {
     local dest="$HOME/Library/LaunchAgents/com.fbartho.sccache-server.plist"
     local log="$HOME/Library/Logs/sccache-server.log"
@@ -110,6 +111,10 @@ write_sccache_plist() {
 	</dict>
 	<key>RunAtLoad</key>
 	<true/>
+	<key>KeepAlive</key>
+	<true/>
+	<key>ThrottleInterval</key>
+	<integer>30</integer>
 	<key>ProcessType</key>
 	<string>Interactive</string>
 	<key>StandardOutPath</key>
