@@ -85,8 +85,16 @@ Apple Account sign-in, iCloud services, iMessage, and Find My can only be set in
 
 1. If `setup-new-mac` opened `secure.dmg` rather than finding it mounted, enter its password, then run `/Volumes/secure-dotfiles/setup-new-mac`. It copies the Claude Code seed, `settings.json` and `CLAUDE.md`, into `~/.claude/` where none exists; `claude-seed/README.md` on the volume explains refreshing the seed.
 2. Add the Dvorak input source in System Settings > Keyboard > Input Sources.
-3. Run `install-launchd` to review the launchd jobs, then `install-launchd --install`.
+3. Run `install-launchd` to review the launchd jobs, then `install-launchd --install`. The `com.fbartho.daily` job runs only the daily commands this machine lists in `~/.config/daily/commands`, one name per line (untracked); list `claude-changelog` on any machine that runs the vault's `start-day` skill.
 4. Log out and back in, so the keyboard and trackpad preferences apply.
+
+### Daily commands
+
+A daily command is a name in `known` and a branch in `run_command` in `launchd/libexec/com.fbartho.daily`. To add one, add both, run `install-launchd --install` on each machine to copy the script, and list the name in `~/.config/daily/commands` on the machines that should run it. The job logs each command it skips to `~/Library/Logs/daily.log`.
+
+| Command | Does |
+|---|---|
+| `claude-changelog` | Runs `claude update`, then stores Claude Code release notes from the last 14 days in `~/.local/state/ebrain/claude-changelog/` for `start-day` |
 
 ### Not covered
 

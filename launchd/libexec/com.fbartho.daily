@@ -1,0 +1,101 @@
+#!/bin/bash
+# Runs once a day the daily commands this machine lists, one name per line, in
+# ~/.config/daily/commands (untracked).
+# --dry-run skips every step that changes installed software.
+set -uo pipefail
+
+export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+
+dry_run=0
+[ "${1:-}" = --dry-run ] && dry_run=1
+
+log() {
+	echo "$(date '+%F %T') $*"
+}
+
+claude_update() {
+	if [ "$dry_run" = 1 ]; then
+		log "claude update: skipped (dry run)"
+		return 0
+	fi
+	if ! command -v claude > /dev/null; then
+		log "claude update: claude not installed; skipped"
+		return 0
+	fi
+	claude update || log "claude update: exited $?"
+}
+
+# Keeps release notes published in the last 14 days, one file per version, for start-day to read.
+# Each file's modification time is its release's publication time, which the pruning reads.
+claude_changelog_store() {
+	local store="${CLAUDE_CHANGELOG_STORE:-$HOME/.local/state/ebrain/claude-changelog}"
+	local releases="$store/releases" cutoff listing tag published version file
+	if ! command -v gh > /dev/null; then
+		log "claude changelog: gh not installed"
+		return 1
+	fi
+	mkdir -p "$releases"
+	cutoff="$(date -u -v-14d +%Y-%m-%dT%H:%M:%SZ)"
+	listing="$(gh api graphql \
+		-f query='{ repository(owner: "anthropics", name: "claude-code") { releases(first: 50, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { tagName publishedAt isDraft isPrerelease } } } }' \
+		--jq ".data.repository.releases.nodes[] | select((.isDraft or .isPrerelease) | not) | select(.publishedAt >= \"$cutoff\") | [.tagName, .publishedAt] | @tsv" 2>&1)" || {
+		log "claude changelog: gh api release listing failed: $listing"
+		return 1
+	}
+	while IFS=$'\t' read -r tag published; do
+		[ -n "$tag" ] || continue
+		version="${tag#v}"
+		file="$releases/$version.md"
+		[ -e "$file" ] && continue
+		if gh api "repos/anthropics/claude-code/releases/tags/$tag" \
+			--jq '"---\nversion: \(.tag_name | ltrimstr("v"))\npublished: \(.published_at)\nurl: \(.html_url)\n---\n\n\(.body // "")"' \
+			> "$file.tmp" 2>&1; then
+			touch -d "$published" "$file.tmp" && mv "$file.tmp" "$file" && log "claude changelog: stored $version"
+		else
+			log "claude changelog: gh api fetch of $tag failed: $(cat "$file.tmp")"
+			rm -f "$file.tmp"
+			return 1
+		fi
+	done <<< "$listing"
+	find "$releases" -name '*.md' -mtime +14 -delete
+	date -u +%Y-%m-%dT%H:%M:%SZ > "$store/last-refresh"
+}
+
+# Each daily command: its name in commands_file, then its steps.
+known=(claude-changelog)
+run_command() {
+	local rc=0
+	case "$1" in
+		claude-changelog)
+			claude_update || rc=1
+			claude_changelog_store || rc=1
+			;;
+	esac
+	return "$rc"
+}
+
+commands_file="${DAILY_COMMANDS_FILE:-$HOME/.config/daily/commands}"
+selected=" "
+if [ -f "$commands_file" ]; then
+	while IFS= read -r name; do
+		name="${name%%#*}"
+		name="${name//[[:space:]]/}"
+		[ -n "$name" ] && selected+="$name "
+	done < "$commands_file"
+fi
+
+status=0
+for name in $selected; do
+	if [[ " ${known[*]} " != *" $name "* ]]; then
+		log "$name: unknown command in $commands_file"
+		status=1
+	fi
+done
+for name in "${known[@]}"; do
+	if [[ "$selected" == *" $name "* ]]; then
+		run_command "$name" || status=1
+	else
+		log "$name: skipped (not listed in $commands_file)"
+	fi
+done
+exit "$status"
