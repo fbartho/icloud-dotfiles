@@ -28,24 +28,34 @@ claude_update() {
 # Each file's modification time is its release's publication time, which the pruning reads.
 claude_changelog_store() {
 	local store="${CLAUDE_CHANGELOG_STORE:-$HOME/.local/state/ebrain/claude-changelog}"
-	local releases="$store/releases" cutoff json rel version file
+	local releases="$store/releases" cutoff listing tag published version file
+	if ! command -v gh > /dev/null; then
+		log "claude changelog: gh not installed"
+		return 1
+	fi
 	mkdir -p "$releases"
 	cutoff="$(date -u -v-14d +%Y-%m-%dT%H:%M:%SZ)"
-	json="$(curl -fsSL --max-time 60 -H 'Accept: application/vnd.github+json' \
-		'https://api.github.com/repos/anthropics/claude-code/releases?per_page=50')" || {
-		log "claude changelog: fetch failed"
+	listing="$(gh api graphql \
+		-f query='{ repository(owner: "anthropics", name: "claude-code") { releases(first: 50, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { tagName publishedAt isDraft isPrerelease } } } }' \
+		--jq ".data.repository.releases.nodes[] | select((.isDraft or .isPrerelease) | not) | select(.publishedAt >= \"$cutoff\") | [.tagName, .publishedAt] | @tsv" 2>&1)" || {
+		log "claude changelog: gh api release listing failed: $listing"
 		return 1
 	}
-	while IFS= read -r rel; do
-		version="$(jq -r '.tag_name | ltrimstr("v")' <<< "$rel")"
+	while IFS=$'\t' read -r tag published; do
+		[ -n "$tag" ] || continue
+		version="${tag#v}"
 		file="$releases/$version.md"
 		[ -e "$file" ] && continue
-		jq -r '"---\nversion: \(.tag_name | ltrimstr("v"))\npublished: \(.published_at)\nurl: \(.html_url)\n---\n\n\(.body // "")"' <<< "$rel" > "$file.tmp" &&
-			touch -d "$(jq -r .published_at <<< "$rel")" "$file.tmp" &&
-			mv "$file.tmp" "$file" &&
-			log "claude changelog: stored $version"
-	done < <(jq -c --arg cutoff "$cutoff" \
-		'.[] | select((.draft or .prerelease) | not) | select(.published_at >= $cutoff)' <<< "$json")
+		if gh api "repos/anthropics/claude-code/releases/tags/$tag" \
+			--jq '"---\nversion: \(.tag_name | ltrimstr("v"))\npublished: \(.published_at)\nurl: \(.html_url)\n---\n\n\(.body // "")"' \
+			> "$file.tmp" 2>&1; then
+			touch -d "$published" "$file.tmp" && mv "$file.tmp" "$file" && log "claude changelog: stored $version"
+		else
+			log "claude changelog: gh api fetch of $tag failed: $(cat "$file.tmp")"
+			rm -f "$file.tmp"
+			return 1
+		fi
+	done <<< "$listing"
 	find "$releases" -name '*.md' -mtime +14 -delete
 	date -u +%Y-%m-%dT%H:%M:%SZ > "$store/last-refresh"
 }
