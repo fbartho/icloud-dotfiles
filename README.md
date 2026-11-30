@@ -61,7 +61,7 @@ What it installs is listed in these files:
 | `Brewfile.basics` | `brew bundle install` |
 | `Brewfile.globals` (cargo and uv tools) | `brew bundle install`, after `bin/setup-rust` |
 | `config/rust/rust-toolchain.toml` (toolchain, components, targets) | `bin/setup-rust` |
-| `sccache`, from the `fb/request-scoped-basedirs` branch of `fbartho/sccache` | `bin/setup-rust`, when no `sccache` is installed |
+| `sccache`, from the `main` branch of `mozilla/sccache` | `bin/setup-rust`, when no `sccache` is installed |
 | `config/nvm/default-packages` (global npm packages) | `bin/setup-node`, through nvm |
 | macOS preferences | `bin/setup-macos-defaults` |
 | Herdr app and herdr-core (Herdr's official installer) | `bin/setup-herdr` |
