@@ -3,7 +3,7 @@
 # setup-rust
 # Installs rustup and the toolchain, components, and targets listed in
 # config/rust/rust-toolchain.toml, makes that toolchain the default, and installs sccache
-# from the fork branch that carries request-scoped SCCACHE_BASEDIRS.
+# from upstream main, which reads SCCACHE_BASEDIRS from each compile's environment.
 # Safe to run multiple times; --dry-run prints what it would change.
 #
 
@@ -29,10 +29,10 @@ esac
 
 DOTFILES_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
 TOOLCHAIN_FILE="$DOTFILES_DIR/config/rust/rust-toolchain.toml"
-# Monorepo worktrees set SCCACHE_BASEDIRS per build, which only this branch honors
-# (mozilla/sccache#2981).
-SCCACHE_REPO="https://github.com/fbartho/sccache"
-SCCACHE_BRANCH="fb/request-scoped-basedirs"
+# Monorepo worktrees set SCCACHE_BASEDIRS per build, which sccache reads per compile from
+# mozilla/sccache#3065; release 0.20.1 and earlier ignore it.
+SCCACHE_REPO="https://github.com/mozilla/sccache"
+SCCACHE_BRANCH="main"
 SCCACHE_INSTALL=(cargo install --locked --git "$SCCACHE_REPO" --branch "$SCCACHE_BRANCH" sccache)
 
 export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
