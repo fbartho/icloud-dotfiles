@@ -1,0 +1,56 @@
+#!/bin/bash
+# Runs once a day on machines that opt in to com.fbartho.daily.
+# --dry-run skips every command that changes installed software.
+set -uo pipefail
+
+export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+
+dry_run=0
+[ "${1:-}" = --dry-run ] && dry_run=1
+
+log() {
+	echo "$(date '+%F %T') $*"
+}
+
+claude_update() {
+	if [ "$dry_run" = 1 ]; then
+		log "claude update: skipped (dry run)"
+		return 0
+	fi
+	if ! command -v claude > /dev/null; then
+		log "claude update: claude not installed; skipped"
+		return 0
+	fi
+	claude update || log "claude update: exited $?"
+}
+
+# Keeps release notes published in the last 14 days, one file per version, for start-day to read.
+# Each file's modification time is its release's publication time, which the pruning reads.
+claude_changelog_store() {
+	local store="${CLAUDE_CHANGELOG_STORE:-$HOME/.local/state/ebrain/claude-changelog}"
+	local releases="$store/releases" cutoff json rel version file
+	mkdir -p "$releases"
+	cutoff="$(date -u -v-14d +%Y-%m-%dT%H:%M:%SZ)"
+	json="$(curl -fsSL --max-time 60 -H 'Accept: application/vnd.github+json' \
+		'https://api.github.com/repos/anthropics/claude-code/releases?per_page=50')" || {
+		log "claude changelog: fetch failed"
+		return 1
+	}
+	while IFS= read -r rel; do
+		version="$(jq -r '.tag_name | ltrimstr("v")' <<< "$rel")"
+		file="$releases/$version.md"
+		[ -e "$file" ] && continue
+		jq -r '"---\nversion: \(.tag_name | ltrimstr("v"))\npublished: \(.published_at)\nurl: \(.html_url)\n---\n\n\(.body // "")"' <<< "$rel" > "$file.tmp" &&
+			touch -d "$(jq -r .published_at <<< "$rel")" "$file.tmp" &&
+			mv "$file.tmp" "$file" &&
+			log "claude changelog: stored $version"
+	done < <(jq -c --arg cutoff "$cutoff" \
+		'.[] | select((.draft or .prerelease) | not) | select(.published_at >= $cutoff)' <<< "$json")
+	find "$releases" -name '*.md' -mtime +14 -delete
+	date -u +%Y-%m-%dT%H:%M:%SZ > "$store/last-refresh"
+}
+
+status=0
+claude_update || status=1
+claude_changelog_store || status=1
+exit "$status"

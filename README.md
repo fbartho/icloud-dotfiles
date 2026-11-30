@@ -85,7 +85,7 @@ Apple Account sign-in, iCloud services, iMessage, and Find My can only be set in
 
 1. If `setup-new-mac` opened `secure.dmg` rather than finding it mounted, enter its password, then run `/Volumes/secure-dotfiles/setup-new-mac`. It copies the Claude Code seed, `settings.json` and `CLAUDE.md`, into `~/.claude/` where none exists; `claude-seed/README.md` on the volume explains refreshing the seed.
 2. Add the Dvorak input source in System Settings > Keyboard > Input Sources.
-3. Run `install-launchd` to review the launchd jobs, then `install-launchd --install`.
+3. Run `install-launchd` to review the launchd jobs, then `install-launchd --install`. A job named `*.opt-in.plist` installs only on a machine that lists its label in `~/.config/install-launchd/opt-in`; add `com.fbartho.daily` there on any machine that runs the vault's `start-day` skill, since that job keeps Claude Code updated and stores its release notes for `start-day`.
 4. Log out and back in, so the keyboard and trackpad preferences apply.
 
 ### Not covered
