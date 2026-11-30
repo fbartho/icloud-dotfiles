@@ -2,6 +2,7 @@
 # Installs the launchd jobs in launchd/LaunchAgents and launchd/LaunchDaemons.
 # launchd cannot read iCloud Drive, so jobs are copied into place, never symlinked.
 # A *.disabled.plist is kept for reference and never installed.
+# A *.opt-in.plist is installed only on a machine that lists its label in ~/.config/install-launchd/opt-in.
 set -euo pipefail
 
 usage() {
@@ -13,6 +14,9 @@ Usage: install-launchd [--install | --print <label>]
                     LaunchDaemons run through sudo.
   --print <label>   Print the commands that install one job, for running by hand.
 
+A *.opt-in.plist job installs only on machines that list its label, one per line, in
+~/.config/install-launchd/opt-in.
+
 bootstrap starts a RunAtLoad job right away; a reboot only confirms it also runs at boot.
 EOF
 }
@@ -21,6 +25,7 @@ DOTFILES_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
 SRC_DIR="$DOTFILES_DIR/launchd"
 # launchd/libexec/<label> is the job's script, copied here; only agents may have one.
 LIBEXEC_DIR="$HOME/.local/libexec/launchd"
+OPT_IN_FILE="$HOME/.config/install-launchd/opt-in"
 UID_NUM="$(id -u)"
 
 # Sets KIND, LABEL, DEST, DOMAIN, SUDO for a source plist.
@@ -28,6 +33,7 @@ describe() {
 	local src="$1" base
 	base="$(basename "$src" .plist)"
 	LABEL="${base%.disabled}"
+	LABEL="${LABEL%.opt-in}"
 	case "$src" in
 		*/LaunchDaemons/*)
 			KIND=daemon
@@ -62,6 +68,18 @@ describe() {
 	fi
 }
 
+opted_in() {
+	[ -f "$OPT_IN_FILE" ] && grep -qxF "$LABEL" "$OPT_IN_FILE"
+}
+
+# Prints disabled or opted-out for a job this machine must not run; prints nothing otherwise.
+off_state() {
+	case "$1" in
+		*.disabled.plist) echo disabled ;;
+		*.opt-in.plist) opted_in || echo opted-out ;;
+	esac
+}
+
 is_loaded() {
 	launchctl print "$DOMAIN/$LABEL" > /dev/null 2>&1
 }
@@ -93,15 +111,15 @@ sources() {
 	find "$SRC_DIR/LaunchAgents" "$SRC_DIR/LaunchDaemons" -name '*.plist' -type f 2> /dev/null | sort
 }
 
-# Prints the job's state: ok, missing, differs, not-loaded, disabled, or disabled-installed.
+# Prints the job's state: ok, missing, differs, script-differs, not-loaded, disabled, opted-out,
+# or disabled-installed / opted-out-installed.
 state() {
-	local src="$1"
-	case "$src" in
-		*.disabled.plist)
-			if [ -e "$DEST" ] || is_loaded; then echo disabled-installed; else echo disabled; fi
-			return
-			;;
-	esac
+	local src="$1" off
+	off="$(off_state "$src")"
+	if [ -n "$off" ]; then
+		if [ -e "$DEST" ] || is_loaded; then echo "$off-installed"; else echo "$off"; fi
+		return
+	fi
 	if [ ! -e "$DEST" ]; then
 		echo missing
 	elif ! cmp -s "$src" "$DEST"; then
@@ -122,8 +140,8 @@ report() {
 		st="$(state "$src")"
 		printf '%-20s %-7s %s\n' "$st" "$KIND" "$LABEL"
 		case "$st" in
-			ok | disabled) ;;
-			disabled-installed)
+			ok | disabled | opted-out) ;;
+			disabled-installed | opted-out-installed)
 				pending=1
 				remove_commands | sed 's/^/    /'
 				;;
@@ -135,7 +153,7 @@ report() {
 	done < <(sources)
 	if [ "$pending" = 1 ]; then
 		echo
-		echo "Run the indented commands, or rerun with --install (disabled jobs are only removed by hand)."
+		echo "Run the indented commands, or rerun with --install (disabled and opted-out jobs are only removed by hand)."
 	fi
 }
 
@@ -145,9 +163,9 @@ install_all() {
 		describe "$src"
 		st="$(state "$src")"
 		case "$st" in
-			ok | disabled) continue ;;
-			disabled-installed)
-				echo "skip $LABEL: disabled in the repo but installed; remove it with:"
+			ok | disabled | opted-out) continue ;;
+			disabled-installed | opted-out-installed)
+				echo "skip $LABEL: $st; remove it with:"
 				remove_commands | sed 's/^/    /'
 				continue
 				;;
@@ -169,6 +187,12 @@ print_one() {
 				*.disabled.plist)
 					echo "install-launchd: $LABEL is disabled; rename it to drop .disabled before installing" >&2
 					exit 1
+					;;
+				*.opt-in.plist)
+					if ! opted_in; then
+						echo "install-launchd: $LABEL is opt-in; add it to $OPT_IN_FILE before installing" >&2
+						exit 1
+					fi
 					;;
 			esac
 			install_commands "$src"
