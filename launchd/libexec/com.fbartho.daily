@@ -1,6 +1,7 @@
 #!/bin/bash
-# Runs once a day on machines that opt in to com.fbartho.daily.
-# --dry-run skips every command that changes installed software.
+# Runs once a day the daily commands this machine lists, one name per line, in
+# ~/.config/daily/commands (untracked).
+# --dry-run skips every step that changes installed software.
 set -uo pipefail
 
 export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
@@ -60,7 +61,41 @@ claude_changelog_store() {
 	date -u +%Y-%m-%dT%H:%M:%SZ > "$store/last-refresh"
 }
 
+# Each daily command: its name in commands_file, then its steps.
+known=(claude-changelog)
+run_command() {
+	local rc=0
+	case "$1" in
+		claude-changelog)
+			claude_update || rc=1
+			claude_changelog_store || rc=1
+			;;
+	esac
+	return "$rc"
+}
+
+commands_file="${DAILY_COMMANDS_FILE:-$HOME/.config/daily/commands}"
+selected=" "
+if [ -f "$commands_file" ]; then
+	while IFS= read -r name; do
+		name="${name%%#*}"
+		name="${name//[[:space:]]/}"
+		[ -n "$name" ] && selected+="$name "
+	done < "$commands_file"
+fi
+
 status=0
-claude_update || status=1
-claude_changelog_store || status=1
+for name in $selected; do
+	if [[ " ${known[*]} " != *" $name "* ]]; then
+		log "$name: unknown command in $commands_file"
+		status=1
+	fi
+done
+for name in "${known[@]}"; do
+	if [[ "$selected" == *" $name "* ]]; then
+		run_command "$name" || status=1
+	else
+		log "$name: skipped (not listed in $commands_file)"
+	fi
+done
 exit "$status"
