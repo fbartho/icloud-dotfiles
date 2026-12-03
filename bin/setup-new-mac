@@ -7,6 +7,22 @@
 set -e
 
 DOTFILES_DIR="$HOME/Library/Mobile Documents/com~apple~CloudDocs/dotfiles"
+SECURE_VOLUME="${SECURE_VOLUME:-/Volumes/secure-dotfiles}"
+
+# Homebrew keeps tap trust under XDG_CONFIG_HOME, which .shell-common.sh sets; matching it here
+# stores trust where later shells read it.
+export XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
+
+# Each step runs even when an earlier one fails; failures are listed at the end.
+failed_steps=()
+run_step() {
+	local name="$1"
+	shift
+	if ! "$@"; then
+		failed_steps+=("$name")
+		echo "⚠ $name failed; continuing"
+	fi
+}
 
 echo "=== Setting up new Mac ==="
 echo ""
@@ -87,7 +103,7 @@ fi
 echo ""
 echo "=== Installing essential packages ==="
 if [ -f "$DOTFILES_DIR/Brewfile.basics" ]; then
-	brew bundle install --file="$DOTFILES_DIR/Brewfile.basics"
+	run_step "Brewfile.basics" brew bundle install --file="$DOTFILES_DIR/Brewfile.basics"
 else
 	echo "⚠ Brewfile.basics not found."
 	exit 1
@@ -95,27 +111,27 @@ fi
 
 echo ""
 echo "=== macOS preferences ==="
-"$DOTFILES_DIR/bin/setup-macos-defaults"
+run_step setup-macos-defaults "$DOTFILES_DIR/bin/setup-macos-defaults"
 
 echo ""
 echo "=== Rust toolchain ==="
-"$DOTFILES_DIR/bin/setup-rust"
+run_step setup-rust "$DOTFILES_DIR/bin/setup-rust"
 export PATH="$HOME/.cargo/bin:$PATH"
 
 # Cargo and uv installs; after setup-rust, so brew bundle finds rustup's cargo.
 echo ""
 echo "=== Global cargo and uv installs ==="
-brew bundle install --file="$DOTFILES_DIR/Brewfile.globals"
+run_step "Brewfile.globals" brew bundle install --file="$DOTFILES_DIR/Brewfile.globals"
 
 # After setup-rust, so the sccache launchd job finds sccache; before setup-node, which
 # needs nvm's default-packages linked.
 echo ""
 echo "=== Setting up shell configs ==="
-"$DOTFILES_DIR/bin/setup-shell-symlinks"
+run_step setup-shell-symlinks "$DOTFILES_DIR/bin/setup-shell-symlinks"
 
 echo ""
 echo "=== Node ==="
-"$DOTFILES_DIR/bin/setup-node"
+run_step setup-node "$DOTFILES_DIR/bin/setup-node"
 
 echo ""
 echo "=== Claude Code ==="
@@ -123,12 +139,12 @@ if [ -x "$HOME/.local/bin/claude" ] || command -v claude &>/dev/null; then
 	echo "✓ Claude Code installed"
 else
 	echo "Installing Claude Code..."
-	curl -fsSL https://claude.ai/install.sh | bash
+	run_step "Claude Code" bash -c 'curl -fsSL https://claude.ai/install.sh | bash'
 fi
 
 echo ""
 echo "=== Herdr ==="
-"$DOTFILES_DIR/bin/setup-herdr"
+run_step setup-herdr "$DOTFILES_DIR/bin/setup-herdr"
 
 # Add shells to /etc/shells if needed
 echo ""
@@ -146,14 +162,14 @@ done
 
 # Mount secure dotfiles. `open` returns before the password prompt is answered, so a volume
 # mounted here gets its helper run as a next step.
-SECURE_HELPER=/Volumes/secure-dotfiles/setup-new-mac
+SECURE_HELPER="$SECURE_VOLUME/setup-new-mac"
 secure_pending=0
 echo ""
 echo "=== Secure dotfiles ==="
-if [ -d /Volumes/secure-dotfiles ]; then
+if [ -d "$SECURE_VOLUME" ]; then
 	echo "✓ Secure dotfiles already mounted"
 	if [ -x "$SECURE_HELPER" ]; then
-		"$SECURE_HELPER"
+		run_step "secure-dotfiles setup-new-mac" "$SECURE_HELPER"
 	else
 		echo "⚠ $SECURE_HELPER not found"
 	fi
@@ -166,7 +182,15 @@ else
 fi
 
 echo ""
-echo "=== Setup complete ==="
+if [ "${#failed_steps[@]}" -gt 0 ]; then
+	echo "=== Setup finished with failures ==="
+	for step_name in "${failed_steps[@]}"; do
+		echo "  ✗ $step_name"
+	done
+	echo "Fix these, then re-run setup-new-mac; completed steps are skipped."
+else
+	echo "=== Setup complete ==="
+fi
 echo ""
 echo "Next steps (README.md, \"After setup-new-mac\"):"
 step=1
@@ -177,3 +201,5 @@ fi
 echo "  $step. Add the Dvorak input source in System Settings > Keyboard > Input Sources"
 echo "  $((step + 1)). Run 'install-launchd' to review the launchd jobs"
 echo "  $((step + 2)). Log out and back in for the keyboard and trackpad preferences, then open a new terminal"
+
+[ "${#failed_steps[@]}" -eq 0 ]
