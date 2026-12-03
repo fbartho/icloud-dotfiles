@@ -12,6 +12,7 @@ trap 'rm -rf "$home"' EXIT
 mkdir "$home/icloud"
 ln -s "$repo" "$home/icloud/dotfiles"
 ln -s "$home/icloud" "$home/.icloud-drive"
+mkdir -p "$home/Library/Mobile Documents/iCloud~md~obsidian/Documents/Ebrain"
 
 if ! env -i HOME="$home" PATH=/usr/bin:/bin:/usr/sbin:/sbin bash "$repo/bin/setup-shell-symlinks" >"$home/out.log" 2>&1; then
 	cat "$home/out.log" >&2
@@ -20,6 +21,10 @@ if ! env -i HOME="$home" PATH=/usr/bin:/bin:/usr/sbin:/sbin bash "$repo/bin/setu
 fi
 if [ ! -L "$home/.nvm/default-packages" ]; then
 	echo "FAIL: ~/.nvm/default-packages is not linked" >&2
+	exit 1
+fi
+if [ ! -L "$home/.ebrain-vault" ]; then
+	echo "FAIL: ~/.ebrain-vault is not linked" >&2
 	exit 1
 fi
 echo "ok"
