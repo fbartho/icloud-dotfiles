@@ -80,4 +80,24 @@ done
 git show-ref --verify --quiet refs/heads/fb/merged-a && fail "--delete left the local fb/merged-a"
 git show-ref --verify --quiet refs/heads/fb/merged-b || fail "--delete removed a branch checked out in a worktree"
 git show-ref --verify --quiet refs/heads/fb/unmerged || fail "--delete removed the local fb/unmerged"
+
+# A pre-push hook that needs a working tree, like the global hooks, must still run from a bare store.
+git branch fb/merged-c
+git push --quiet origin fb/merged-c 2>/dev/null
+cat >"$tmp/store.git/hooks/pre-push" <<'HOOK'
+#!/bin/sh
+git rev-parse --is-inside-work-tree 2>/dev/null | grep -qx true || { echo "not inside a git work tree" >&2; exit 1; }
+HOOK
+chmod +x "$tmp/store.git/hooks/pre-push"
+if (cd "$tmp/store.git" && "$tool" --prefix fb/merged-c --delete) >"$tmp/bare.log" 2>&1; then
+	fail "--delete from a bare store without a worktree succeeded"
+fi
+grep -q "rerun --delete from a worktree" "$tmp/bare.log" || fail "bare store without a worktree gave no worktree message"
+remote_has fb/merged-c || fail "bare store without a worktree deleted a remote branch"
+git -C "$tmp/store.git" worktree add --quiet "$tmp/store-main" main
+(cd "$tmp/store.git" && "$tool" --prefix fb/merged-c --delete) >"$tmp/bare.log" 2>&1 || {
+	cat "$tmp/bare.log" >&2
+	fail "--delete from a bare store with a worktree exited nonzero"
+}
+remote_has fb/merged-c && fail "--delete from a bare store left fb/merged-c on the remote"
 echo "ok"

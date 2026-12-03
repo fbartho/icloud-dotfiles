@@ -158,10 +158,22 @@ if [ "$delete" -eq 0 ]; then
 	exit 0
 fi
 
+# Push hooks need a working tree, so a bare store pushes from one of its worktrees.
+push_dir=.
+if [ "$(git rev-parse --is-bare-repository)" = true ]; then
+	push_dir="$(git worktree list --porcelain | awk '
+		/^worktree / { path = substr($0, 10); bare = 0 }
+		/^bare$/ { bare = 1 }
+		/^$/ { if (path != "" && !bare) { print path; exit } path = "" }
+		END { if (path != "" && !bare) print path }
+	' | head -n 1)"
+	[ -n "$push_dir" ] || die "this bare repository has no worktree for push hooks to run in; rerun --delete from a worktree"
+fi
+
 batch=50
 i=0
 while [ "$i" -lt ${#candidates[@]} ]; do
-	git push "$remote" --delete "${candidates[@]:i:batch}"
+	git -C "$push_dir" push "$remote" --delete "${candidates[@]:i:batch}"
 	i=$((i + batch))
 done
 
