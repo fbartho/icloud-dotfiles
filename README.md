@@ -97,6 +97,10 @@ A daily command is a name in `known` and a branch in `run_command` in `launchd/l
 
 `cliproxy studio` or `cliproxy local` points Claude sessions launched afterward from the current shell (zsh, bash, fish, or nushell) at the Mac Studio's CLIProxyAPI or at EasyCLIProxyAPI on this machine; `cliproxy status` prints the current URL and whether it answers. The URLs live in `config/cliproxy/endpoints`.
 
+### Pruning merged remote branches
+
+`git prune-merged-remote --prefix fb/` lists the branches on `origin` already merged into `origin/main`, grouped by prefix, leaving out `main`, `master`, `release/*`, `deploy*`, `--keep` globs, and open pull request heads (when `gh` is logged in). It deletes nothing until given `--delete`, which removes them from the remote, then their local branches with `git branch -d`. `--help` lists the options; `tests/git-prune-merged-remote.sh` tests it.
+
 ### Copying the Dock from another Mac
 
 The Dock layout is not tracked. To copy it once, run `copy-dock` on the Mac whose Dock you want, naming the other Mac as an `ssh` host:

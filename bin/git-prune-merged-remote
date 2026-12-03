@@ -1,0 +1,176 @@
+#!/usr/bin/env bash
+# Lists, and with --delete removes, remote branches whose tip is already merged into the base branch,
+# then the matching local branches. Lists only unless --delete is given.
+set -euo pipefail
+
+usage() {
+	cat <<'EOF'
+Usage: git prune-merged-remote [options]
+
+Lists remote branches merged into the base branch. Deletes nothing unless --delete is given.
+
+Options:
+  --remote <name>   Remote to prune (default: origin)
+  --base <ref>      Merge target (default: <remote>/main, else the remote's HEAD branch)
+  --prefix <p>      Only branches starting with <p>; repeatable (default: all branches)
+  --keep <pattern>  Never delete branches matching this shell glob; repeatable
+  --dry-run         List only (the default)
+  --delete          Delete the listed remote branches, then matching local branches with `git branch -d`
+  -h, --help        Show this help
+
+Always kept: the base, the remote's HEAD, main, master, release/*, deploy*, and,
+when `gh` is installed and logged in, the head branch of every open pull request.
+EOF
+}
+
+die() {
+	echo "git-prune-merged-remote: $*" >&2
+	exit 1
+}
+
+remote=origin
+base=
+delete=0
+prefixes=()
+keeps=()
+
+while [ $# -gt 0 ]; do
+	case "$1" in
+	--remote)
+		[ $# -ge 2 ] || die "--remote needs a value"
+		remote="$2"
+		shift 2
+		;;
+	--base)
+		[ $# -ge 2 ] || die "--base needs a value"
+		base="$2"
+		shift 2
+		;;
+	--prefix)
+		[ $# -ge 2 ] || die "--prefix needs a value"
+		prefixes+=("$2")
+		shift 2
+		;;
+	--keep)
+		[ $# -ge 2 ] || die "--keep needs a value"
+		keeps+=("$2")
+		shift 2
+		;;
+	--dry-run)
+		shift
+		;;
+	--delete)
+		delete=1
+		shift
+		;;
+	-h | --help)
+		usage
+		exit 0
+		;;
+	*)
+		usage >&2
+		die "unknown argument: $1"
+		;;
+	esac
+done
+
+git rev-parse --git-dir >/dev/null 2>&1 || die "not inside a git repository"
+remote_url="$(git remote get-url "$remote" 2>/dev/null)" || die "no remote named $remote"
+
+git fetch --prune --quiet "$remote"
+
+remote_head="$(git symbolic-ref --quiet --short "refs/remotes/$remote/HEAD" 2>/dev/null || true)"
+remote_head="${remote_head#"$remote"/}"
+if [ -z "$remote_head" ]; then
+	remote_head="$(git ls-remote --symref "$remote" HEAD | awk '$1 == "ref:" { sub("refs/heads/", "", $2); print $2; exit }')"
+fi
+
+if [ -z "$base" ]; then
+	if git rev-parse --verify --quiet "refs/remotes/$remote/main" >/dev/null; then
+		base="$remote/main"
+	elif [ -n "$remote_head" ]; then
+		base="$remote/$remote_head"
+	else
+		die "cannot find $remote/main or the remote's HEAD branch; pass --base"
+	fi
+fi
+git rev-parse --verify --quiet "$base^{commit}" >/dev/null || die "base $base does not resolve to a commit"
+base_branch="${base#"$remote"/}"
+
+open_pr_heads=
+pr_check="skipped"
+if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
+	repo_slug="$(printf '%s\n' "$remote_url" | sed -E 's#^(git@|ssh://git@|https://)([^/:]+)[:/]##; s#\.git$##')"
+	open_pr_heads="$(gh pr list --repo "$repo_slug" --state open --limit 1000 --json headRefName --jq '.[].headRefName')" ||
+		die "gh pr list failed for $repo_slug; open pull requests could not be checked"
+	pr_check="checked"
+else
+	echo "warning: gh is not installed or not logged in; open pull request heads are not excluded" >&2
+fi
+
+is_kept() {
+	local branch="$1" pattern
+	case "$branch" in
+	"$base_branch" | "$remote_head" | main | master | release/* | deploy*) return 0 ;;
+	esac
+	for pattern in ${keeps[@]+"${keeps[@]}"}; do
+		# shellcheck disable=SC2254 # the pattern is a user-supplied glob
+		case "$branch" in $pattern) return 0 ;; esac
+	done
+	if [ -n "$open_pr_heads" ] && printf '%s\n' "$open_pr_heads" | grep -qxF -- "$branch"; then
+		return 0
+	fi
+	return 1
+}
+
+matches_prefix() {
+	local branch="$1" prefix
+	[ ${#prefixes[@]} -eq 0 ] && return 0
+	for prefix in "${prefixes[@]}"; do
+		case "$branch" in "$prefix"*) return 0 ;; esac
+	done
+	return 1
+}
+
+candidates=()
+while IFS= read -r branch; do
+	[ "$branch" = HEAD ] && continue
+	matches_prefix "$branch" || continue
+	is_kept "$branch" && continue
+	candidates+=("$branch")
+done < <(git for-each-ref --merged "$base" --format='%(refname:strip=3)' "refs/remotes/$remote/")
+
+if [ ${#candidates[@]} -eq 0 ]; then
+	echo "No branches on $remote are merged into $base (open pull request check: $pr_check)."
+	exit 0
+fi
+
+echo "${#candidates[@]} branches on $remote are merged into $base (open pull request check: $pr_check):"
+printf '%s\n' "${candidates[@]}" | sort | awk '
+	{ group = index($0, "/") ? substr($0, 1, index($0, "/")) : "(no prefix)" }
+	!(group in count) { order[++groups] = group }
+	{ count[group]++; names[group] = names[group] "    " $0 "\n" }
+	END { for (i = 1; i <= groups; i++) printf "  %s %d\n%s", order[i], count[order[i]], names[order[i]] }
+'
+
+if [ "$delete" -eq 0 ]; then
+	echo "Dry run: nothing deleted. Pass --delete to delete these branches from $remote."
+	exit 0
+fi
+
+batch=50
+i=0
+while [ "$i" -lt ${#candidates[@]} ]; do
+	git push "$remote" --delete "${candidates[@]:i:batch}"
+	i=$((i + batch))
+done
+
+checked_out="$(git worktree list --porcelain | sed -n 's#^branch refs/heads/##p')"
+for branch in "${candidates[@]}"; do
+	git show-ref --verify --quiet "refs/heads/$branch" || continue
+	if printf '%s\n' "$checked_out" | grep -qxF -- "$branch"; then
+		echo "Kept local $branch: checked out in a worktree"
+		continue
+	fi
+	git branch -d "$branch" || echo "Kept local $branch: git branch -d refused it"
+done
