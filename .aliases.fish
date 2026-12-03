@@ -2,11 +2,11 @@
 # Translation of .aliases.sh
 
 # Source private aliases if they exist (fish versions)
-if test -f "/Volumes/secure-dotfiles/work_aliases.fish"
-    source "/Volumes/secure-dotfiles/work_aliases.fish"
+if test -f "$HOME/.icloud-drive/dotfiles-private/work_aliases.fish"
+    source "$HOME/.icloud-drive/dotfiles-private/work_aliases.fish"
 end
-if test -f "/Volumes/secure-dotfiles/other_aliases.fish"
-    source "/Volumes/secure-dotfiles/other_aliases.fish"
+if test -f "$HOME/.icloud-drive/dotfiles-private/other_aliases.fish"
+    source "$HOME/.icloud-drive/dotfiles-private/other_aliases.fish"
 end
 
 # Reload config
@@ -83,8 +83,8 @@ if not command -v tac >/dev/null 2>&1
     alias tac="tail -r"
 end
 
-if test -f "/Volumes/secure-dotfiles/agentic_aliases.fish"
-    source "/Volumes/secure-dotfiles/agentic_aliases.fish"
+if test -f "$HOME/.icloud-drive/dotfiles-private/agentic_aliases.fish"
+    source "$HOME/.icloud-drive/dotfiles-private/agentic_aliases.fish"
 else
 	# Launching Claude without the harness is never silent.
 	function claude

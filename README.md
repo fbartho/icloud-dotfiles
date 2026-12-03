@@ -6,8 +6,8 @@ just roll my own. Feel free to copy this if you're so inclined.
 The basic gist of this:
 
 1. Store dotfiles in iCloud Drive
-2. Store secure dotfiles (e.g. environment variables) in an encrypted disk image
-   in iCloud Drive
+2. Store private dotfiles (aliases, the Claude Code seed) in a separate iCloud
+   Drive folder, `dotfiles-private`, outside this repository
 3. Have a script that symlinks iCloud drive & dotfiles to my home directory and
     installs (or updates) the programs I use, such that it can be re-run gracefully
 
@@ -21,27 +21,18 @@ Fork this repo and clone it into your iCloud Drive as "dotfiles" like so:
 $ git clone https://github.com/fbartho/icloud-dotfiles.git "~/Library/Mobile Documents/com~apple~CloudDocs/dotfiles"
 ```
 
-### 2. Create an encrypted disk image
+### 2. Create the private folder
 
-Create an encrypted disk image named "secure.dmg" with volume label
-"secure-dotfiles" and place it inside the "dotfiles" directory.
+Create `~/Library/Mobile Documents/com~apple~CloudDocs/dotfiles-private`, beside `dotfiles`. The shells source these files from it when they exist, and start without them otherwise:
 
-![screen shot 2016-12-22 at 1 16 00 pm](https://cloud.githubusercontent.com/assets/79303/21435652/eff8ddcc-c848-11e6-9214-e010f718a24f.png)
+| File | Read by |
+|---|---|
+| `agentic_aliases.{sh,fish,nu}` | `.aliases.sh`, `.aliases.fish`, `.aliases.nu`, `bin/claude-cliproxy` |
+| `work_aliases.{sh,fish,nu}` | `.aliases.sh`, `.aliases.fish`, `.aliases.nu` |
+| `other_aliases.{sh,fish}` | `.aliases.sh` (interactive shells only), `.aliases.fish` |
+| `claude-seed/`, `seed-claude` | `setup-new-mac` |
 
-Once created, open the disk image, and check the box to add the password to your
-Keychain.
-
-Next, create any files that need to be stored securely. In my case this was:
-
-```
-$ touch /Volumes/secure-dotfiles/.env
-$ touch /Volumes/secure-dotfiles/.homebridge-config.json
-```
-
-Finally, add the disk image to your login items so that it's always available
-while you're logged in:
-
-<img width="668" alt="screen shot 2016-12-22 at 1 18 46 pm" src="https://cloud.githubusercontent.com/assets/79303/21435696/2f2621a8-c849-11e6-991a-cda9edff1c9c.png">
+The folder is plain iCloud Drive: Apple can read it. Keep credentials out of it.
 
 ### 3. Run the setup script
 
@@ -52,7 +43,7 @@ Now, run the initial setup script (which you can review
 $ ~/Library/Mobile\ Documents/com~apple~CloudDocs/dotfiles/bin/setup-new-mac
 ```
 
-In my case, this sets up my symlinks, installs or updates Homebrew and `Brewfile.basics` (formulae, casks, and Mac App Store apps), writes my macOS preferences, installs Rust and my global cargo and uv tools, installs nvm and Node with my global npm packages, installs Claude Code and the Herdr app, and mounts my encrypted dotfiles, running the setup helper inside them when they are already mounted. Every step checks before acting, so it is safe to re-run.
+In my case, this sets up my symlinks, installs or updates Homebrew and `Brewfile.basics` (formulae, casks, and Mac App Store apps), writes my macOS preferences, installs Rust and my global cargo and uv tools, installs nvm and Node with my global npm packages, installs Claude Code and the Herdr app, and seeds `~/.claude/` from `dotfiles-private` when iCloud Drive has delivered it. Every step checks before acting, so it is safe to re-run.
 
 What it installs is listed in these files:
 
@@ -65,9 +56,9 @@ What it installs is listed in these files:
 | `config/nvm/default-packages` (global npm packages) | `bin/setup-node`, through nvm |
 | macOS preferences | `bin/setup-macos-defaults` |
 | Herdr app and herdr-core (Herdr's official installer) | `bin/setup-herdr` |
-| Claude Code seed settings (`claude-seed/` on the encrypted volume) | `/Volumes/secure-dotfiles/setup-new-mac` |
+| Claude Code seed settings (`dotfiles-private/claude-seed/`) | `dotfiles-private/seed-claude` |
 
-`setup-rust`, `setup-node`, `setup-herdr`, `setup-macos-defaults`, and the encrypted volume's `setup-new-mac` also run on their own and take `--dry-run`. `brew bundle check --verbose --file=<Brewfile>` reports what a Brewfile would change.
+`setup-rust`, `setup-node`, `setup-herdr`, `setup-macos-defaults`, and `dotfiles-private/seed-claude` also run on their own and take `--dry-run`. `brew bundle check --verbose --file=<Brewfile>` reports what a Brewfile would change.
 
 ### Before setup-new-mac: Apple Account and iCloud
 
@@ -76,14 +67,14 @@ Apple Account sign-in, iCloud services, iMessage, and Find My can only be set in
 1. In Setup Assistant, sign in with your Apple Account.
 2. In System Settings > your name > iCloud, turn on iCloud Drive and leave Desktop & Documents Folders off. Turn Photos off. Leave the other iCloud services off unless you want them.
 3. In the same iCloud pane, turn on Find My Mac. It needs Location Services, in Privacy & Security.
-4. Wait for iCloud Drive to download `dotfiles`, then in Finder right-click iCloud Drive > `dotfiles` and choose Keep Downloaded, since launchd and the setup scripts read these files directly. On the first Mac, clone the repository there as in step 1 above.
+4. Wait for iCloud Drive to download `dotfiles` and `dotfiles-private`, then in Finder right-click each in iCloud Drive and choose Keep Downloaded, since launchd and the setup scripts read these files directly. On the first Mac, clone the repository there as in step 1 above.
 5. In Messages > Settings > iMessage, sign in.
 6. In the App Store, sign in. `brew bundle` installs the Mac App Store apps through `mas`, which cannot sign in on its own.
 7. Run `setup-new-mac`. Approve the Command Line Tools, `sudo`, and Terminal's iCloud Drive access prompts.
 
 ### After setup-new-mac
 
-1. If `setup-new-mac` opened `secure.dmg` rather than finding it mounted, enter its password, then run `/Volumes/secure-dotfiles/setup-new-mac`. It copies the Claude Code seed, `settings.json` and `CLAUDE.md`, into `~/.claude/` where none exists; `claude-seed/README.md` on the volume explains refreshing the seed.
+1. If `setup-new-mac` did not find `dotfiles-private`, run `~/.icloud-drive/dotfiles-private/seed-claude` once iCloud Drive delivers it. It copies the Claude Code seed, `settings.json` and `CLAUDE.md`, into `~/.claude/` where none exists; `dotfiles-private/claude-seed/README.md` explains refreshing the seed.
 2. Add the Dvorak input source in System Settings > Keyboard > Input Sources.
 3. Run `install-launchd` to review the launchd jobs, then `install-launchd --install`. The `com.fbartho.daily` job runs only the daily commands this machine lists in `~/.config/daily/commands`, one name per line (untracked); list `claude-changelog` on any machine that runs the vault's `start-day` skill.
 4. Log out and back in, so the keyboard and trackpad preferences apply.

@@ -7,7 +7,7 @@
 set -e
 
 DOTFILES_DIR="$HOME/Library/Mobile Documents/com~apple~CloudDocs/dotfiles"
-SECURE_VOLUME="${SECURE_VOLUME:-/Volumes/secure-dotfiles}"
+PRIVATE_DIR="${PRIVATE_DIR:-$HOME/Library/Mobile Documents/com~apple~CloudDocs/dotfiles-private}"
 
 # Homebrew keeps tap trust under XDG_CONFIG_HOME, which .shell-common.sh sets; matching it here
 # stores trust where later shells read it.
@@ -160,25 +160,15 @@ for shell in /opt/homebrew/bin/fish /opt/homebrew/bin/nu; do
 	fi
 done
 
-# Mount secure dotfiles. `open` returns before the password prompt is answered, so a volume
-# mounted here gets its helper run as a next step.
-SECURE_HELPER="$SECURE_VOLUME/setup-new-mac"
-secure_pending=0
+PRIVATE_HELPER="$PRIVATE_DIR/seed-claude"
+private_pending=0
 echo ""
-echo "=== Secure dotfiles ==="
-if [ -d "$SECURE_VOLUME" ]; then
-	echo "✓ Secure dotfiles already mounted"
-	if [ -x "$SECURE_HELPER" ]; then
-		run_step "secure-dotfiles setup-new-mac" "$SECURE_HELPER"
-	else
-		echo "⚠ $SECURE_HELPER not found"
-	fi
-elif [ -f "$DOTFILES_DIR/secure.dmg" ]; then
-	echo "Opening secure dotfiles..."
-	open "$DOTFILES_DIR/secure.dmg"
-	secure_pending=1
+echo "=== Private dotfiles ==="
+if [ -x "$PRIVATE_HELPER" ]; then
+	run_step "dotfiles-private seed-claude" "$PRIVATE_HELPER"
 else
-	echo "⚠ secure.dmg not found"
+	echo "⚠ $PRIVATE_HELPER not found; iCloud Drive may not have delivered dotfiles-private yet"
+	private_pending=1
 fi
 
 echo ""
@@ -194,8 +184,8 @@ fi
 echo ""
 echo "Next steps (README.md, \"After setup-new-mac\"):"
 step=1
-if [ "$secure_pending" = 1 ]; then
-	echo "  $step. Once secure-dotfiles mounts, run '$SECURE_HELPER'"
+if [ "$private_pending" = 1 ]; then
+	echo "  $step. Once iCloud Drive delivers dotfiles-private, run '$PRIVATE_HELPER'"
 	step=$((step + 1))
 fi
 echo "  $step. Add the Dvorak input source in System Settings > Keyboard > Input Sources"

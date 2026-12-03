@@ -34,7 +34,7 @@ done
 chmod +x "$home/stubs"/*
 
 status=0
-env -i HOME="$home" PATH="$home/stubs:/usr/bin:/bin:/usr/sbin:/sbin" SECURE_VOLUME="$home/no-volume" \
+env -i HOME="$home" PATH="$home/stubs:/usr/bin:/bin:/usr/sbin:/sbin" PRIVATE_DIR="$home/no-private" \
 	bash "$dotfiles/bin/setup-new-mac" > "$home/out.log" 2>&1 || status=$?
 
 fail() {

@@ -2,9 +2,9 @@
 # Runs the `claude` function from Frederic's shell aliases, for apps that launch a binary path directly.
 # stdout is the Claude Agent SDK's JSON channel: sourcing writes to stderr only.
 
-alias_file=/Volumes/secure-dotfiles/agentic_aliases.sh
+alias_file=$HOME/.icloud-drive/dotfiles-private/agentic_aliases.sh
 if [[ ! -r $alias_file ]]; then
-	print -u2 "claude-cliproxy: cannot read $alias_file; mount the secure-dotfiles disk image"
+	print -u2 "claude-cliproxy: cannot read $alias_file; wait for iCloud Drive to deliver dotfiles-private"
 	exit 1
 fi
 source $alias_file >&2
