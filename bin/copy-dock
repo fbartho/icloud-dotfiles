@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+#
+# copy-dock
+# Copies this Mac's Dock layout (persistent-apps and persistent-others) to another Mac over ssh.
+# Entries whose path does not exist on the target are left out and listed.
+# The target's previous Dock preferences are saved to ~/dock-backup-<timestamp>.plist there.
+#
+
+set -euo pipefail
+
+usage() {
+	echo "Usage: copy-dock [--dry-run] <ssh-target>"
+}
+
+DRY_RUN=0
+TARGET=""
+for arg in "$@"; do
+	case "$arg" in
+		--dry-run) DRY_RUN=1 ;;
+		-h | --help)
+			usage
+			exit 0
+			;;
+		-*)
+			usage >&2
+			exit 2
+			;;
+		*) TARGET="$arg" ;;
+	esac
+done
+if [ -z "$TARGET" ]; then
+	usage >&2
+	exit 2
+fi
+
+PB=/usr/libexec/PlistBuddy
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+defaults export com.apple.dock "$work/source.plist"
+
+# Bookmark data is specific to the source disk; without it the Dock resolves each entry by its URL.
+for key in persistent-apps persistent-others; do
+	plutil -extract "$key" xml1 -o "$work/$key.plist" "$work/source.plist"
+	i=0
+	while $PB -c "Print :${i}" "$work/$key.plist" >/dev/null 2>&1; do
+		$PB -c "Delete :${i}:tile-data:book" "$work/$key.plist" 2>/dev/null || true
+		i=$((i + 1))
+	done
+done
+
+remote_dir="$(ssh "$TARGET" mktemp -d)"
+scp -q "$work/persistent-apps.plist" "$work/persistent-others.plist" "$TARGET:$remote_dir/"
+
+# shellcheck disable=SC2016 # the target's bash expands these
+ssh "$TARGET" bash -s -- "$remote_dir" "$DRY_RUN" <<'EOF'
+set -euo pipefail
+dir="$1"
+dry_run="$2"
+PB=/usr/libexec/PlistBuddy
+trap 'rm -rf "$dir"' EXIT
+
+url_to_path() {
+	local p="${1#file://}"
+	p="${p%/}"
+	printf '%b' "${p//%/\\x}"
+}
+
+missing=0
+for key in persistent-apps persistent-others; do
+	file="$dir/$key.plist"
+	count=0
+	while $PB -c "Print :${count}" "$file" >/dev/null 2>&1; do
+		count=$((count + 1))
+	done
+	for ((i = count - 1; i >= 0; i--)); do
+		url="$($PB -c "Print :${i}:tile-data:file-data:_CFURLString" "$file" 2>/dev/null || true)"
+		[ -n "$url" ] || continue
+		path="$(url_to_path "$url")"
+		if [ ! -e "$path" ]; then
+			echo "missing on target, left out: $path"
+			$PB -c "Delete :${i}" "$file"
+			missing=$((missing + 1))
+		fi
+	done
+done
+echo "$missing entries left out"
+
+if [ "$dry_run" = 1 ]; then
+	echo "would back up the Dock to ~/dock-backup-<timestamp>.plist, import the layout, and restart the Dock"
+	exit 0
+fi
+
+backup="$HOME/dock-backup-$(date +%Y-%m-%d_%H%M%S).plist"
+defaults export com.apple.dock "$backup"
+defaults export com.apple.dock "$dir/target.plist"
+for key in persistent-apps persistent-others; do
+	$PB -c "Delete :$key" "$dir/target.plist" 2>/dev/null || true
+	$PB -c "Add :$key array" "$dir/target.plist"
+	$PB -c "Merge $dir/$key.plist :$key" "$dir/target.plist"
+done
+defaults import com.apple.dock "$dir/target.plist"
+killall Dock
+echo "Dock copied; previous layout saved to $backup"
+EOF

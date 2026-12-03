@@ -96,6 +96,21 @@ A daily command is a name in `known` and a branch in `run_command` in `launchd/l
 |---|---|
 | `claude-changelog` | Runs `claude update`, then stores Claude Code release notes from the last 14 days in `~/.local/state/ebrain/claude-changelog/` for `start-day` |
 
+### Copying the Dock from another Mac
+
+The Dock layout is not tracked. To copy it once, run `copy-dock` on the Mac whose Dock you want, naming the other Mac as an `ssh` host:
+
+```
+copy-dock --dry-run <target>
+copy-dock <target>
+```
+
+`--dry-run` lists the entries that point at apps or folders missing on the target; install those first, or the copy leaves them out. The copy drops each entry's bookmark data so the target resolves it by path, saves the target's previous Dock preferences to `~/dock-backup-<timestamp>.plist` there, imports the layout, and restarts the Dock. To restore, on the target:
+
+```
+defaults import com.apple.dock ~/dock-backup-<timestamp>.plist && killall Dock
+```
+
 ### Not covered
 
 - VS Code and Zed extensions come from each editor's settings sync.
