@@ -83,7 +83,8 @@ Apple Account sign-in, iCloud services, iMessage, and Find My can only be set in
 2. Add the Dvorak input source in System Settings > Keyboard > Input Sources.
 3. Run `install-launchd` to review the launchd jobs, then `install-launchd --install`. The `com.fbartho.daily` job runs only the daily commands this machine lists in `~/.config/daily/commands`, one name per line (untracked); list `claude-changelog` on any machine that runs the vault's `start-day` skill.
 4. If `setup-secure-keys` imported the GPG key, sign once from a terminal while at the screen (`echo test | gpg --clearsign >/dev/null`), enter the passphrase, and tick "Save in Keychain" in the `pinentry-mac` dialog, so later git signatures do not prompt.
-5. Log out and back in, so the keyboard and trackpad preferences apply.
+5. Optional: exclude `~/Code` from Spotlight indexing, so it does not index source and build output. Add `~/Code` (the + button, or drag the folder in) in System Settings > Spotlight > Search Privacy; this cannot be scripted without root. Run `tmutil addexclusion ~/Code` to exclude it from Time Machine too; it needs no password and persists if Time Machine is turned on later.
+6. Log out and back in, so the keyboard and trackpad preferences apply.
 
 ### Daily commands
 
