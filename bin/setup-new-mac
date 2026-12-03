@@ -160,6 +160,11 @@ for shell in /opt/homebrew/bin/fish /opt/homebrew/bin/nu; do
 	fi
 done
 
+# Last before the private dotfiles, since attaching secure.dmg may stop for its password.
+echo ""
+echo "=== GPG and SSH keys ==="
+run_step setup-secure-keys "$DOTFILES_DIR/bin/setup-secure-keys"
+
 PRIVATE_HELPER="$PRIVATE_DIR/seed-claude"
 private_pending=0
 echo ""

@@ -1,0 +1,139 @@
+#!/usr/bin/env bash
+#
+# setup-secure-keys
+# Copies the GPG key (also the git signing key) and the SSH key from secure.dmg onto this Mac:
+# imports the GPG secret key and trusts it ultimately, copies id_rsa and id_rsa.pub into ~/.ssh,
+# and points gpg-agent at pinentry-mac. Skips when both keys are already present, and never
+# overwrites an existing SSH key. Safe to run multiple times; --dry-run prints what it would change.
+#
+
+set -euo pipefail
+
+usage() {
+	echo "Usage: setup-secure-keys [--dry-run]"
+}
+
+DRY_RUN=0
+case "${1:-}" in
+	"") ;;
+	--dry-run) DRY_RUN=1 ;;
+	-h | --help)
+		usage
+		exit 0
+		;;
+	*)
+		usage >&2
+		exit 2
+		;;
+esac
+
+FPR="9D2B3E7C1526516EE90FAF126FF43C49A5D473EF"
+IMAGE="${SECURE_DMG:-$HOME/Library/Mobile Documents/com~apple~CloudDocs/dotfiles/secure.dmg}"
+GNUPGHOME="${GNUPGHOME:-$HOME/.gnupg}"
+SSH_KEY="$HOME/.ssh/id_rsa"
+
+need_gpg=0
+need_ssh=0
+if gpg --list-secret-keys "$FPR" >/dev/null 2>&1; then
+	echo "✓ GPG secret key $FPR"
+else
+	echo "GPG secret key $FPR is missing"
+	need_gpg=1
+fi
+if [ -e "$SSH_KEY" ]; then
+	echo "✓ $SSH_KEY"
+else
+	echo "$SSH_KEY is missing"
+	need_ssh=1
+fi
+
+agent_conf="$GNUPGHOME/gpg-agent.conf"
+pinentry="$(command -v pinentry-mac || true)"
+need_pinentry=0
+if ! grep -q '^pinentry-program' "$agent_conf" 2>/dev/null; then
+	need_pinentry=1
+fi
+
+if [ "$DRY_RUN" = 1 ]; then
+	if [ "$need_gpg" = 1 ] || [ "$need_ssh" = 1 ]; then
+		echo "  would attach read-only: $IMAGE"
+		[ "$need_gpg" = 0 ] || echo "  would run: gpg --import keybase-pgp.private, then trust $FPR ultimately"
+		[ "$need_ssh" = 0 ] || echo "  would copy: id_rsa (600) and id_rsa.pub (644) into $HOME/.ssh"
+		echo "  would detach the image"
+	fi
+	if [ "$need_pinentry" = 1 ]; then
+		echo "  would add to $agent_conf: pinentry-program ${pinentry:-<pinentry-mac>}"
+	fi
+	exit 0
+fi
+
+if [ "$need_pinentry" = 1 ]; then
+	if [ -n "$pinentry" ]; then
+		[ -d "$GNUPGHOME" ] || mkdir -m 700 "$GNUPGHOME"
+		echo "pinentry-program $pinentry" >>"$agent_conf"
+		gpgconf --kill gpg-agent 2>/dev/null || true
+		echo "✓ gpg-agent uses $pinentry"
+	else
+		echo "⚠ pinentry-mac is not installed; install it from Brewfile.basics and re-run" >&2
+	fi
+fi
+
+if [ "$need_gpg" = 0 ] && [ "$need_ssh" = 0 ]; then
+	exit 0
+fi
+
+if [ ! -f "$IMAGE" ]; then
+	echo "✗ $IMAGE not found; wait for iCloud Drive to download it, then re-run" >&2
+	exit 1
+fi
+
+mount_point="$(mktemp -d)"
+device=""
+# shellcheck disable=SC2329 # invoked by the EXIT trap
+detach() {
+	if [ -n "$device" ]; then
+		diskutil eject "$device" >/dev/null || echo "⚠ could not detach $device; run: diskutil eject $device" >&2
+	fi
+	rmdir "$mount_point" 2>/dev/null || true
+}
+trap detach EXIT
+
+# Read-only, so Macs sharing the image through iCloud Drive never write to it. macOS asks for
+# the image's password unless the login keychain holds it.
+echo "Attaching $IMAGE (read-only)..."
+attach_output="$(diskutil image attach --readOnly --nobrowse --mountPoint "$mount_point" "$IMAGE")"
+device="$(printf '%s\n' "$attach_output" | awk 'NR == 1 { print $1 }')"
+case "$device" in
+	/dev/*) ;;
+	*) device="$mount_point" ;;
+esac
+
+status=0
+if [ "$need_gpg" = 1 ]; then
+	if gpg --import "$mount_point/keybase-pgp.private" &&
+		echo "$FPR:6:" | gpg --import-ownertrust; then
+		echo "✓ Imported GPG key $FPR with ultimate trust"
+	else
+		echo "✗ GPG key import failed" >&2
+		status=1
+	fi
+fi
+
+if [ "$need_ssh" = 1 ]; then
+	[ -d "$HOME/.ssh" ] || mkdir -m 700 "$HOME/.ssh"
+	if install -m 600 "$mount_point/id_rsa" "$SSH_KEY" &&
+		install -m 644 "$mount_point/id_rsa.pub" "$SSH_KEY.pub"; then
+		echo "✓ Copied id_rsa and id_rsa.pub into $HOME/.ssh"
+	else
+		echo "✗ SSH key copy failed" >&2
+		status=1
+	fi
+fi
+
+if [ "$need_gpg" = 1 ] && [ "$status" = 0 ]; then
+	echo ""
+	echo "The first signature asks for the GPG passphrase. Sign once from a terminal while at the"
+	echo "screen, and tick \"Save in Keychain\" in the pinentry-mac dialog:"
+	echo "  echo test | gpg --clearsign >/dev/null"
+fi
+exit "$status"

@@ -34,6 +34,10 @@ Create `~/Library/Mobile Documents/com~apple~CloudDocs/dotfiles-private`, beside
 
 The folder is plain iCloud Drive: Apple can read it. Keep credentials out of it.
 
+### Keys: `secure.dmg`
+
+`secure.dmg`, an encrypted disk image in the `dotfiles` folder (gitignored, volume `secure-dotfiles`), holds the GPG key pair (`keybase-pgp.private`, `keybase-pgp.public`) and the SSH key (`id_rsa`, `id_rsa.pub`). It is a setup source only: nothing keeps it mounted and it is not a login item. `bin/setup-secure-keys`, run by `setup-new-mac`, skips when the GPG secret key and `~/.ssh/id_rsa` are both present; otherwise it attaches the image read-only and hidden from Finder, imports the GPG key with ultimate trust, copies the SSH key into `~/.ssh` without overwriting an existing one, points `gpg-agent` at `pinentry-mac`, and detaches the image. macOS asks for the image's password unless the login keychain holds it.
+
 ### 3. Run the setup script
 
 Now, run the initial setup script (which you can review
@@ -43,7 +47,7 @@ Now, run the initial setup script (which you can review
 $ ~/Library/Mobile\ Documents/com~apple~CloudDocs/dotfiles/bin/setup-new-mac
 ```
 
-In my case, this sets up my symlinks, installs or updates Homebrew and `Brewfile.basics` (formulae, casks, and Mac App Store apps), writes my macOS preferences, installs Rust and my global cargo and uv tools, installs nvm and Node with my global npm packages, installs Claude Code and the Herdr app, and seeds `~/.claude/` from `dotfiles-private` when iCloud Drive has delivered it. Every step checks before acting, so it is safe to re-run.
+In my case, this sets up my symlinks, installs or updates Homebrew and `Brewfile.basics` (formulae, casks, and Mac App Store apps), writes my macOS preferences, installs Rust and my global cargo and uv tools, installs nvm and Node with my global npm packages, installs Claude Code and the Herdr app, copies the GPG and SSH keys from `secure.dmg` when they are missing, and seeds `~/.claude/` from `dotfiles-private` when iCloud Drive has delivered it. Every step checks before acting, so it is safe to re-run.
 
 What it installs is listed in these files:
 
@@ -56,9 +60,10 @@ What it installs is listed in these files:
 | `config/nvm/default-packages` (global npm packages) | `bin/setup-node`, through nvm |
 | macOS preferences | `bin/setup-macos-defaults` |
 | Herdr app and herdr-core (Herdr's official installer) | `bin/setup-herdr` |
+| GPG key (also the git signing key) and SSH key, from `secure.dmg` | `bin/setup-secure-keys` |
 | Claude Code seed settings (`dotfiles-private/claude-seed/`) | `dotfiles-private/seed-claude` |
 
-`setup-rust`, `setup-node`, `setup-herdr`, `setup-macos-defaults`, and `dotfiles-private/seed-claude` also run on their own and take `--dry-run`. `brew bundle check --verbose --file=<Brewfile>` reports what a Brewfile would change.
+`setup-rust`, `setup-node`, `setup-herdr`, `setup-secure-keys`, `setup-macos-defaults`, and `dotfiles-private/seed-claude` also run on their own and take `--dry-run`. `brew bundle check --verbose --file=<Brewfile>` reports what a Brewfile would change.
 
 ### Before setup-new-mac: Apple Account and iCloud
 
@@ -77,7 +82,8 @@ Apple Account sign-in, iCloud services, iMessage, and Find My can only be set in
 1. If `setup-new-mac` did not find `dotfiles-private`, run `~/.icloud-drive/dotfiles-private/seed-claude` once iCloud Drive delivers it. It copies the Claude Code seed, `settings.json` and `CLAUDE.md`, into `~/.claude/` where none exists; `dotfiles-private/claude-seed/README.md` explains refreshing the seed.
 2. Add the Dvorak input source in System Settings > Keyboard > Input Sources.
 3. Run `install-launchd` to review the launchd jobs, then `install-launchd --install`. The `com.fbartho.daily` job runs only the daily commands this machine lists in `~/.config/daily/commands`, one name per line (untracked); list `claude-changelog` on any machine that runs the vault's `start-day` skill.
-4. Log out and back in, so the keyboard and trackpad preferences apply.
+4. If `setup-secure-keys` imported the GPG key, sign once from a terminal while at the screen (`echo test | gpg --clearsign >/dev/null`), enter the passphrase, and tick "Save in Keychain" in the `pinentry-mac` dialog, so later git signatures do not prompt.
+5. Log out and back in, so the keyboard and trackpad preferences apply.
 
 ### Daily commands
 

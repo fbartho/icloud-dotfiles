@@ -16,7 +16,7 @@ cp "$repo/bin/setup-new-mac" "$dotfiles/bin/"
 touch "$dotfiles/Brewfile.basics" "$dotfiles/Brewfile.globals"
 calls="$home/calls.log"
 
-for step in setup-macos-defaults setup-rust setup-shell-symlinks setup-node setup-herdr; do
+for step in setup-macos-defaults setup-rust setup-shell-symlinks setup-node setup-herdr setup-secure-keys; do
 	printf '#!/bin/sh\necho %s >> "%s"\n' "$step" "$calls" > "$dotfiles/bin/$step"
 	chmod +x "$dotfiles/bin/$step"
 done
@@ -44,7 +44,7 @@ fail() {
 }
 [ "$status" -ne 0 ] || fail "setup-new-mac exited zero although Brewfile.basics failed"
 grep -q '✗ Brewfile.basics' "$home/out.log" || fail "the summary does not name Brewfile.basics"
-for step in setup-macos-defaults setup-rust setup-shell-symlinks setup-node setup-herdr; do
+for step in setup-macos-defaults setup-rust setup-shell-symlinks setup-node setup-herdr setup-secure-keys; do
 	grep -qx "$step" "$calls" || fail "$step did not run after Brewfile.basics failed"
 done
 grep -q "brew bundle install --file=.*Brewfile.globals" "$calls" || fail "Brewfile.globals was not installed"
