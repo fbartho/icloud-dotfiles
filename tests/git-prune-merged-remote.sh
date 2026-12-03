@@ -66,6 +66,12 @@ done
 grep -q "open pull request check: checked" <<<"$out" || fail "dry run did not report the pull request check"
 remote_has fb/merged-a || fail "dry run deleted a remote branch"
 
+git config --add prune-merged-remote.keep "other/*"
+out="$("$tool" --keep "fb/keep-*")"
+grep -qx "    other/merged" <<<"$out" && fail "config keep glob did not exclude other/merged"
+grep -qF "keeping fb/keep-* other/*" <<<"$out" || fail "header did not name the keep globs"
+git config --unset-all prune-merged-remote.keep
+
 out="$("$tool" --prefix fb/ --keep 'fb/keep-*')"
 grep -qx "    other/merged" <<<"$out" && fail "--prefix fb/ listed other/merged"
 grep -qx "  fb/ 2" <<<"$out" || fail "--prefix fb/ did not group two fb/ branches"

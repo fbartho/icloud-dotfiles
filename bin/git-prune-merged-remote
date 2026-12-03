@@ -16,6 +16,7 @@ Options:
   --base <ref>      Merge target (default: <remote>/main, else the remote's HEAD branch)
   --prefix <p>      Only branches starting with <p>; repeatable (default: all branches)
   --keep <pattern>  Never delete branches matching this shell glob; repeatable
+                    (also read from `git config --get-all prune-merged-remote.keep`)
   --dry-run         List only (the default)
   --delete          Delete the listed remote branches, then matching local branches with `git branch -d`;
                     a squash-merged local branch is deleted with `git branch -D` only when its tip
@@ -80,6 +81,12 @@ done
 
 git rev-parse --git-dir >/dev/null 2>&1 || die "not inside a git repository"
 remote_url="$(git remote get-url "$remote" 2>/dev/null)" || die "no remote named $remote"
+
+while IFS= read -r pattern; do
+	keeps+=("$pattern")
+done < <(git config --get-all prune-merged-remote.keep || true)
+keep_note=
+[ ${#keeps[@]} -eq 0 ] || keep_note="; keeping ${keeps[*]}"
 
 git fetch --prune --quiet "$remote"
 
@@ -165,11 +172,11 @@ fi
 
 total=$((${#candidates[@]} + ${#squashed[@]}))
 if [ "$total" -eq 0 ]; then
-	echo "No branches on $remote are merged into $base (open pull request check: $pr_check)."
+	echo "No branches on $remote are merged into $base (open pull request check: $pr_check$keep_note)."
 	exit 0
 fi
 
-echo "$total branches on $remote are merged into $base (open pull request check: $pr_check):"
+echo "$total branches on $remote are merged into $base (open pull request check: $pr_check$keep_note):"
 if [ ${#candidates[@]} -gt 0 ]; then
 	printf '%s\n' "${candidates[@]}" | sort | awk '
 		{ group = index($0, "/") ? substr($0, 1, index($0, "/")) : "(no prefix)" }
