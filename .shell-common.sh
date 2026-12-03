@@ -165,9 +165,6 @@ export PATH
 
 case $- in
     *i*)
-        # Source private environment variables (encrypted disk image)
-        # shellcheck source=/dev/null
-        [ -f "/Volumes/secure-dotfiles/.env" ] && . "/Volumes/secure-dotfiles/.env"
 
         # GPG agent
         if [ -S ~/.gnupg/S.gpg-agent ]; then

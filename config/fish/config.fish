@@ -125,11 +125,6 @@ fish_add_path "/usr/local/opt/gsl@1/bin"
 # Docker Desktop CLI tools
 fish_add_path --append "$HOME/.docker/bin"
 
-# Source private environment variables (encrypted disk image)
-if test -f "/Volumes/secure-dotfiles/.env.fish"
-    source "/Volumes/secure-dotfiles/.env.fish"
-end
-
 # GPG agent
 if test -S ~/.gnupg/S.gpg-agent
     echo "[gpg-agent]: status is good."
