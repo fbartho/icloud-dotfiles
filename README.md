@@ -100,7 +100,7 @@ A daily command is a name in `known` and a branch in `run_command` in `launchd/l
 
 ### Pruning merged remote branches
 
-`git prune-merged-remote --prefix fb/` lists the branches on `origin` already merged into `origin/main`, grouped by prefix, leaving out `main`, `master`, `release/*`, `deploy*`, `--keep` globs, and open pull request heads (when `gh` is logged in). It deletes nothing until given `--delete`, which removes them from the remote, then their local branches with `git branch -d`. `--help` lists the options; `tests/git-prune-merged-remote.sh` tests it.
+`git prune-merged-remote --prefix fb/` lists the branches on `origin` already merged into `origin/main`, grouped by prefix, plus squash-merged branches whose tip is a merged pull request's head (when `gh` is logged in), leaving out `main`, `master`, `release/*`, `deploy*`, `--keep` globs, and open pull request heads (when `gh` is logged in). It deletes nothing until given `--delete`, which removes them from the remote, then their local branches with `git branch -d`. `--help` lists the options; `tests/git-prune-merged-remote.sh` tests it.
 
 ### Copying the Dock from another Mac
 
