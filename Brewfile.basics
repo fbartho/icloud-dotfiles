@@ -8,7 +8,6 @@ tap "oven-sh/bun", trusted: true
 tap "pakerwreah/calendr", trusted: true
 tap "stablyai/orca", trusted: true
 tap "thoughtbot/formulae", trusted: true
-tap "vapor/tap", trusted: true
 tap "vjeantet/tap", trusted: true
 tap "wix-incubator/brew", trusted: true
 
@@ -74,7 +73,7 @@ brew "tmux"
 brew "transmission-cli"
 brew "typst"
 brew "uv"
-brew "vapor/tap/vapor"
+brew "vapor"
 brew "vjeantet/tap/alerter"
 brew "watchman"
 brew "wget"
@@ -97,7 +96,6 @@ cask "lynx-whiteboard"
 cask "notion"
 cask "openpencil"
 cask "stablyai/orca/orca"
-cask "rar"
 cask "session-manager-plugin"
 cask "swiftbar"
 cask "syncthing-app"
@@ -112,10 +110,10 @@ mas "Deckset", id: 847496013
 mas "Deliveries", id: 290986013
 mas "Developer", id: 640199958
 mas "Ivory", id: 6444602274
-mas "Keynote", id: 409183694
+mas "Keynote", id: 361285480
 mas "Marked 2", id: 890031187
-mas "Numbers", id: 409203825
-mas "Pages", id: 409201541
+mas "Numbers", id: 361304891
+mas "Pages", id: 361309726
 mas "Postico", id: 1031280567
 mas "Slack", id: 803453959
 mas "Speedtest", id: 1153157709
