@@ -1,12 +1,12 @@
 # shellcheck shell=bash
 # Non-interactive shells load this file too, so it only defines: nothing forks, prints, or reads secrets until invoked.
-# `if` keeps the exit status 0 when the secure volume is unmounted.
+# `if` keeps the exit status 0 when iCloud has not delivered dotfiles-private.
 # shellcheck source=/dev/null
-if [ -f "/Volumes/secure-dotfiles/work_aliases.sh" ]; then . "/Volumes/secure-dotfiles/work_aliases.sh"; fi
+if [ -f "$HOME/.icloud-drive/dotfiles-private/work_aliases.sh" ]; then . "$HOME/.icloud-drive/dotfiles-private/work_aliases.sh"; fi
 # Interactive only: an alias in it holds a credential, and Claude Code writes non-interactive shells' aliases to plaintext snapshot files.
 # shellcheck source=/dev/null
 case $- in
-    *i*) if [ -f "/Volumes/secure-dotfiles/other_aliases.sh" ]; then . "/Volumes/secure-dotfiles/other_aliases.sh"; fi ;;
+    *i*) if [ -f "$HOME/.icloud-drive/dotfiles-private/other_aliases.sh" ]; then . "$HOME/.icloud-drive/dotfiles-private/other_aliases.sh"; fi ;;
 esac
 alias resource="source ~/.profile"
 
@@ -120,8 +120,8 @@ if ! command -v tac &> /dev/null; then
 fi
 
 # shellcheck source=/dev/null
-if [ -f "/Volumes/secure-dotfiles/agentic_aliases.sh" ]; then
-	. "/Volumes/secure-dotfiles/agentic_aliases.sh"
+if [ -f "$HOME/.icloud-drive/dotfiles-private/agentic_aliases.sh" ]; then
+	. "$HOME/.icloud-drive/dotfiles-private/agentic_aliases.sh"
 else
 	# Launching Claude without the harness is never silent.
 	claude() {

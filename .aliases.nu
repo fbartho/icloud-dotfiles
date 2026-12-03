@@ -1,7 +1,8 @@
 # .aliases.nu - Nushell aliases
 
 # `source` needs a parse-time path and rejects a missing file; `source null` is a no-op.
-const work_aliases = if ("/Volumes/secure-dotfiles/work_aliases.nu" | path exists) { "/Volumes/secure-dotfiles/work_aliases.nu" } else { null }
+const work_aliases_file = ($nu.home-dir | path join ".icloud-drive/dotfiles-private/work_aliases.nu")
+const work_aliases = if ($work_aliases_file | path exists) { $work_aliases_file } else { null }
 source $work_aliases
 
 # Reload config (nushell can't alias `source`, use exec)
@@ -90,12 +91,13 @@ def openx [] {
 alias xcp = openx
 def podxcp [] { pod install; openx }
 
-# The secure volume's `claude` replaces this one; launching Claude without the harness is never silent.
+# dotfiles-private's `claude` replaces this one; launching Claude without the harness is never silent.
 def --wrapped claude [...args] {
 	error make --unspanned { msg: "claude aliases not registered, use the full path to claude to invoke it without your harness" }
 }
 
-const agentic_aliases = if ("/Volumes/secure-dotfiles/agentic_aliases.nu" | path exists) { "/Volumes/secure-dotfiles/agentic_aliases.nu" } else { null }
+const agentic_aliases_file = ($nu.home-dir | path join ".icloud-drive/dotfiles-private/agentic_aliases.nu")
+const agentic_aliases = if ($agentic_aliases_file | path exists) { $agentic_aliases_file } else { null }
 source $agentic_aliases
 
 # `cliproxy studio|local|status` sets CLI_PROXY_API_ANTHROPIC_URL in this shell.
