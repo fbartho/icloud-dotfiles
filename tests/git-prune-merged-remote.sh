@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs bin/git-prune-merged-remote against a throwaway bare remote and a clone, with a stubbed gh
-# reporting one open pull request, and checks selection, exclusions, dry run, and deletion.
+# reporting one open pull request and two merged ones, and checks selection, exclusions, dry run, and deletion.
 # Usage: tests/git-prune-merged-remote.sh [dotfiles-dir]
 set -euo pipefail
 
@@ -10,11 +10,12 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
 mkdir "$tmp/bin" "$tmp/home"
-cat >"$tmp/bin/gh" <<'STUB'
+cat >"$tmp/bin/gh" <<STUB
 #!/bin/sh
-case "$1" in
-	auth) exit 0 ;;
-	pr) echo fb/open-pr ;;
+case "\$*" in
+	auth*) exit 0 ;;
+	*--state\ merged*) cat "$tmp/merged-prs" ;;
+	pr*) echo fb/open-pr ;;
 	*) exit 1 ;;
 esac
 STUB
@@ -34,8 +35,16 @@ for branch in "${merged[@]}"; do
 done
 git checkout --quiet -b fb/unmerged
 git commit --quiet --allow-empty -m unmerged
+# fb/squashed's tip is its merged pull request's head; fb/moved gained a commit after its pull request merged.
+git checkout --quiet -b fb/squashed main
+git commit --quiet --allow-empty -m squashed
+echo "fb/squashed $(git rev-parse HEAD)" >"$tmp/merged-prs"
+git checkout --quiet -b fb/moved main
+git commit --quiet --allow-empty -m moved
+echo "fb/moved $(git rev-parse HEAD)" >>"$tmp/merged-prs"
+git commit --quiet --allow-empty -m after-merge
 git checkout --quiet main
-git push --quiet origin main "${merged[@]}" fb/unmerged 2>/dev/null
+git push --quiet origin main "${merged[@]}" fb/unmerged fb/squashed fb/moved 2>/dev/null
 git remote set-head origin main >/dev/null
 
 fail() {
@@ -47,14 +56,21 @@ remote_has() {
 }
 
 out="$("$tool" --keep 'fb/keep-*')"
-for branch in fb/merged-a fb/merged-b other/merged; do
+for branch in fb/merged-a fb/merged-b other/merged fb/squashed; do
 	grep -qx "    $branch" <<<"$out" || fail "dry run did not list $branch"
 done
-for branch in fb/unmerged fb/open-pr fb/keep-me release/1 deploy-prod master main; do
+grep -qx "  squash-merged 1" <<<"$out" || fail "dry run did not group fb/squashed as squash-merged"
+for branch in fb/moved fb/unmerged fb/open-pr fb/keep-me release/1 deploy-prod master main; do
 	grep -qx "    $branch" <<<"$out" && fail "dry run listed excluded $branch"
 done
 grep -q "open pull request check: checked" <<<"$out" || fail "dry run did not report the pull request check"
 remote_has fb/merged-a || fail "dry run deleted a remote branch"
+
+git config --add prune-merged-remote.keep "other/*"
+out="$("$tool" --keep "fb/keep-*")"
+grep -qx "    other/merged" <<<"$out" && fail "config keep glob did not exclude other/merged"
+grep -qF "keeping fb/keep-* other/*" <<<"$out" || fail "header did not name the keep globs"
+git config --unset-all prune-merged-remote.keep
 
 out="$("$tool" --prefix fb/ --keep 'fb/keep-*')"
 grep -qx "    other/merged" <<<"$out" && fail "--prefix fb/ listed other/merged"
@@ -71,15 +87,17 @@ git worktree add --quiet "$tmp/wt" fb/merged-b
 	cat "$tmp/delete.log" >&2
 	fail "--delete exited nonzero"
 }
-for branch in fb/merged-a fb/merged-b; do
+for branch in fb/merged-a fb/merged-b fb/squashed; do
 	remote_has "$branch" && fail "--delete left $branch on the remote"
 done
-for branch in fb/unmerged fb/open-pr fb/keep-me other/merged; do
+for branch in fb/unmerged fb/moved fb/open-pr fb/keep-me other/merged; do
 	remote_has "$branch" || fail "--delete removed $branch from the remote"
 done
 git show-ref --verify --quiet refs/heads/fb/merged-a && fail "--delete left the local fb/merged-a"
 git show-ref --verify --quiet refs/heads/fb/merged-b || fail "--delete removed a branch checked out in a worktree"
 git show-ref --verify --quiet refs/heads/fb/unmerged || fail "--delete removed the local fb/unmerged"
+git show-ref --verify --quiet refs/heads/fb/squashed && fail "--delete left the local fb/squashed"
+git show-ref --verify --quiet refs/heads/fb/moved || fail "--delete removed the local fb/moved"
 
 # A pre-push hook that needs a working tree, like the global hooks, must still run from a bare store.
 git branch fb/merged-c

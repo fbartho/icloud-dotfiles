@@ -1,21 +1,26 @@
 #!/usr/bin/env bash
 # Lists, and with --delete removes, remote branches whose tip is already merged into the base branch,
-# then the matching local branches. Lists only unless --delete is given.
+# or is the head of a merged pull request, then the matching local branches. Lists only unless --delete is given.
 set -euo pipefail
 
 usage() {
 	cat <<'EOF'
 Usage: git prune-merged-remote [options]
 
-Lists remote branches merged into the base branch. Deletes nothing unless --delete is given.
+Lists remote branches merged into the base branch, and, when `gh` is installed and logged in,
+squash-merged branches: those whose tip is the head commit of a merged pull request.
+Deletes nothing unless --delete is given.
 
 Options:
   --remote <name>   Remote to prune (default: origin)
   --base <ref>      Merge target (default: <remote>/main, else the remote's HEAD branch)
   --prefix <p>      Only branches starting with <p>; repeatable (default: all branches)
   --keep <pattern>  Never delete branches matching this shell glob; repeatable
+                    (also read from `git config --get-all prune-merged-remote.keep`)
   --dry-run         List only (the default)
-  --delete          Delete the listed remote branches, then matching local branches with `git branch -d`
+  --delete          Delete the listed remote branches, then matching local branches with `git branch -d`;
+                    a squash-merged local branch is deleted with `git branch -D` only when its tip
+                    is the merged pull request's head commit
   -h, --help        Show this help
 
 Always kept: the base, the remote's HEAD, main, master, release/*, deploy*, and,
@@ -77,6 +82,12 @@ done
 git rev-parse --git-dir >/dev/null 2>&1 || die "not inside a git repository"
 remote_url="$(git remote get-url "$remote" 2>/dev/null)" || die "no remote named $remote"
 
+while IFS= read -r pattern; do
+	keeps+=("$pattern")
+done < <(git config --get-all prune-merged-remote.keep || true)
+keep_note=
+[ ${#keeps[@]} -eq 0 ] || keep_note="; keeping ${keeps[*]}"
+
 git fetch --prune --quiet "$remote"
 
 remote_head="$(git symbolic-ref --quiet --short "refs/remotes/$remote/HEAD" 2>/dev/null || true)"
@@ -98,14 +109,19 @@ git rev-parse --verify --quiet "$base^{commit}" >/dev/null || die "base $base do
 base_branch="${base#"$remote"/}"
 
 open_pr_heads=
+# Lines of "<head branch> <head commit>", one per merged pull request.
+merged_pr_heads=
 pr_check="skipped"
 if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
 	repo_slug="$(printf '%s\n' "$remote_url" | sed -E 's#^(git@|ssh://git@|https://)([^/:]+)[:/]##; s#\.git$##')"
 	open_pr_heads="$(gh pr list --repo "$repo_slug" --state open --limit 1000 --json headRefName --jq '.[].headRefName')" ||
 		die "gh pr list failed for $repo_slug; open pull requests could not be checked"
+	merged_pr_heads="$(gh pr list --repo "$repo_slug" --state merged --limit 5000 --json headRefName,headRefOid \
+		--jq '.[] | "\(.headRefName) \(.headRefOid)"')" ||
+		die "gh pr list failed for $repo_slug; merged pull requests could not be checked"
 	pr_check="checked"
 else
-	echo "warning: gh is not installed or not logged in; open pull request heads are not excluded" >&2
+	echo "warning: gh is not installed or not logged in; open pull request heads are not excluded and squash-merged branches are not selected" >&2
 fi
 
 is_kept() {
@@ -140,18 +156,39 @@ while IFS= read -r branch; do
 	candidates+=("$branch")
 done < <(git for-each-ref --merged "$base" --format='%(refname:strip=3)' "refs/remotes/$remote/")
 
-if [ ${#candidates[@]} -eq 0 ]; then
-	echo "No branches on $remote are merged into $base (open pull request check: $pr_check)."
+# A branch pushed to after its pull request merged has a different tip, so it is not selected.
+squashed=()
+squashed_tips=()
+if [ -n "$merged_pr_heads" ]; then
+	while read -r branch tip; do
+		[ "$branch" = HEAD ] && continue
+		matches_prefix "$branch" || continue
+		is_kept "$branch" && continue
+		printf '%s\n' "$merged_pr_heads" | grep -qxF -- "$branch $tip" || continue
+		squashed+=("$branch")
+		squashed_tips+=("$tip")
+	done < <(git for-each-ref --no-merged "$base" --format='%(refname:strip=3) %(objectname)' "refs/remotes/$remote/")
+fi
+
+total=$((${#candidates[@]} + ${#squashed[@]}))
+if [ "$total" -eq 0 ]; then
+	echo "No branches on $remote are merged into $base (open pull request check: $pr_check$keep_note)."
 	exit 0
 fi
 
-echo "${#candidates[@]} branches on $remote are merged into $base (open pull request check: $pr_check):"
-printf '%s\n' "${candidates[@]}" | sort | awk '
-	{ group = index($0, "/") ? substr($0, 1, index($0, "/")) : "(no prefix)" }
-	!(group in count) { order[++groups] = group }
-	{ count[group]++; names[group] = names[group] "    " $0 "\n" }
-	END { for (i = 1; i <= groups; i++) printf "  %s %d\n%s", order[i], count[order[i]], names[order[i]] }
-'
+echo "$total branches on $remote are merged into $base (open pull request check: $pr_check$keep_note):"
+if [ ${#candidates[@]} -gt 0 ]; then
+	printf '%s\n' "${candidates[@]}" | sort | awk '
+		{ group = index($0, "/") ? substr($0, 1, index($0, "/")) : "(no prefix)" }
+		!(group in count) { order[++groups] = group }
+		{ count[group]++; names[group] = names[group] "    " $0 "\n" }
+		END { for (i = 1; i <= groups; i++) printf "  %s %d\n%s", order[i], count[order[i]], names[order[i]] }
+	'
+fi
+if [ ${#squashed[@]} -gt 0 ]; then
+	echo "  squash-merged ${#squashed[@]}"
+	printf '    %s\n' "${squashed[@]}" | sort
+fi
 
 if [ "$delete" -eq 0 ]; then
 	echo "Dry run: nothing deleted. Pass --delete to delete these branches from $remote."
@@ -170,19 +207,33 @@ if [ "$(git rev-parse --is-bare-repository)" = true ]; then
 	[ -n "$push_dir" ] || die "this bare repository has no worktree for push hooks to run in; rerun --delete from a worktree"
 fi
 
+doomed=(${candidates[@]+"${candidates[@]}"} ${squashed[@]+"${squashed[@]}"})
 batch=50
 i=0
-while [ "$i" -lt ${#candidates[@]} ]; do
-	git -C "$push_dir" push "$remote" --delete "${candidates[@]:i:batch}"
+while [ "$i" -lt ${#doomed[@]} ]; do
+	git -C "$push_dir" push "$remote" --delete "${doomed[@]:i:batch}"
 	i=$((i + batch))
 done
 
 checked_out="$(git worktree list --porcelain | sed -n 's#^branch refs/heads/##p')"
-for branch in "${candidates[@]}"; do
-	git show-ref --verify --quiet "refs/heads/$branch" || continue
-	if printf '%s\n' "$checked_out" | grep -qxF -- "$branch"; then
-		echo "Kept local $branch: checked out in a worktree"
-		continue
+deletable_local() {
+	git show-ref --verify --quiet "refs/heads/$1" || return 1
+	if printf '%s\n' "$checked_out" | grep -qxF -- "$1"; then
+		echo "Kept local $1: checked out in a worktree"
+		return 1
 	fi
+}
+for branch in ${candidates[@]+"${candidates[@]}"}; do
+	deletable_local "$branch" || continue
 	git branch -d "$branch" || echo "Kept local $branch: git branch -d refused it"
+done
+for i in ${squashed[@]+"${!squashed[@]}"}; do
+	branch="${squashed[i]}"
+	deletable_local "$branch" || continue
+	if [ "$(git rev-parse "refs/heads/$branch")" = "${squashed_tips[i]}" ]; then
+		git branch -D "$branch" >/dev/null
+		echo "Deleted local $branch with git branch -D: its tip is the merged pull request's head"
+	else
+		echo "Kept local $branch: its tip differs from the merged pull request's head"
+	fi
 done
