@@ -96,6 +96,10 @@ A daily command is a name in `known` and a branch in `run_command` in `launchd/l
 |---|---|
 | `claude-changelog` | Runs `claude update`, then stores Claude Code release notes from the last 14 days in `~/.local/state/ebrain/claude-changelog/` for `start-day` |
 
+### CLIProxyAPI endpoint
+
+`cliproxy studio` or `cliproxy local` points Claude sessions launched afterward from the current shell (zsh, bash, fish, or nushell) at the Mac Studio's CLIProxyAPI or at EasyCLIProxyAPI on this machine; `cliproxy status` prints the current URL and whether it answers. The URLs live in `config/cliproxy/endpoints`.
+
 ### Not covered
 
 - VS Code and Zed extensions come from each editor's settings sync.

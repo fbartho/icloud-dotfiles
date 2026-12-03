@@ -129,3 +129,8 @@ else
 		return 1
 	}
 fi
+
+# shellcheck source=/dev/null
+if [ -f "$HOME/.icloud-drive/dotfiles/config/cliproxy/cliproxy.sh" ]; then
+	. "$HOME/.icloud-drive/dotfiles/config/cliproxy/cliproxy.sh"
+fi

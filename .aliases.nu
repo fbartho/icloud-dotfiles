@@ -97,3 +97,33 @@ def --wrapped claude [...args] {
 
 const agentic_aliases = if ("/Volumes/secure-dotfiles/agentic_aliases.nu" | path exists) { "/Volumes/secure-dotfiles/agentic_aliases.nu" } else { null }
 source $agentic_aliases
+
+# `cliproxy studio|local|status` sets CLI_PROXY_API_ANTHROPIC_URL in this shell.
+# Sessions read the variable at launch; running sessions keep their URL.
+def --env cliproxy [mode: string = "status"] {
+	let endpoints_file = ($env.CLIPROXY_ENDPOINTS? | default $"($env.HOME)/.icloud-drive/dotfiles/config/cliproxy/endpoints")
+	let endpoints = (open --raw $endpoints_file | lines | where {|l| $l != "" and not ($l | str starts-with "#") } | parse "{mode} {url}")
+	# The probe carries no key, so 401 means up; 000 means nothing answers.
+	let probe = {|url| ^curl -s -o /dev/null -w '%{http_code}' --max-time 2 $"($url)/v1/models" | complete | get stdout | str trim }
+	match $mode {
+		"studio" | "local" => {
+			let url = ($endpoints | where mode == $mode | get url.0?)
+			if $url == null { error make --unspanned { msg: $"cliproxy: no '($mode)' endpoint in ($endpoints_file)" } }
+			$env.CLI_PROXY_API_ANTHROPIC_URL = $url
+			print $"cliproxy: ($mode) \(($url)\) for new sessions in this shell"
+			if (do $probe $url) == "000" {
+				let hint = if $mode == "local" { "; open EasyCLIProxyAPI" } else { "" }
+				print -e $"cliproxy: nothing answers on ($url)($hint)"
+			}
+		}
+		"status" => {
+			let url = ($env.CLI_PROXY_API_ANTHROPIC_URL? | default "")
+			if $url == "" { error make --unspanned { msg: "cliproxy: CLI_PROXY_API_ANTHROPIC_URL is unset" } }
+			let name = ($endpoints | where url == $url | get mode.0? | default "custom")
+			let code = (do $probe $url)
+			if $code == "000" { error make --unspanned { msg: $"($name) ($url): no answer" } }
+			print $"($name) ($url): answers \(HTTP ($code)\)"
+		}
+		_ => { error make --unspanned { msg: "usage: cliproxy [studio|local|status]" } }
+	}
+}
