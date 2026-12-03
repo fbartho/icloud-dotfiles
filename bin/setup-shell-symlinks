@@ -194,6 +194,11 @@ mkdir -p "$HOME/.config/pnpm" "$HOME/Library/Preferences/pnpm"
 link_file "$DOTFILES_DIR/config/pnpm/rc" "$HOME/.config/pnpm/rc"
 link_file "$DOTFILES_DIR/config/pnpm/rc" "$HOME/Library/Preferences/pnpm/rc"
 
+# EBRAIN_ROOT and the shells' PATH entries read the vault through this link
+echo ""
+echo "=== Ebrain ==="
+link_file "$HOME/Library/Mobile Documents/iCloud~md~obsidian/Documents/Ebrain" "$HOME/.ebrain-vault"
+
 # Launch agents
 echo ""
 echo "=== launchd ==="
