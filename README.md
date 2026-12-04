@@ -88,11 +88,11 @@ Apple Account sign-in, iCloud services, iMessage, and Find My can only be set in
 
 ### Daily commands
 
-A daily command is a name in `known` and a branch in `run_command` in `launchd/libexec/com.fbartho.daily`. To add one, add both, run `install-launchd --install` on each machine to copy the script, and list the name in `~/.config/daily/commands` on the machines that should run it. The job logs each command it skips to `~/Library/Logs/daily.log`. `claude update` runs under a time limit of `CLAUDE_UPDATE_TIMEOUT` seconds (default 600); `tests/daily-claude-update.sh` tests the update step with stubbed `claude` and `gh`.
+A daily command is a name in `known` and a branch in `run_command` in `launchd/libexec/com.fbartho.daily`. To add one, add both, run `install-launchd --install` on each machine to copy the script, and list the name in `~/.config/daily/commands` on the machines that should run it. The job logs each command it skips to `~/Library/Logs/daily.log`.
 
 | Command | Does |
 |---|---|
-| `claude-changelog` | Runs `claude update`, then stores Claude Code release notes from the last 14 days in `~/.local/state/ebrain/claude-changelog/` for `start-day` |
+| `claude-changelog` | Stores Claude Code release notes from the last 14 days in `~/.local/state/ebrain/claude-changelog/` for `start-day` |
 
 ### CLIProxyAPI endpoint
 
