@@ -148,9 +148,6 @@ if [ -d "$ANDROID_HOME" ]; then
     _path_back "$ANDROID_HOME/platform-tools"
 fi
 
-# GSL
-_path_front "/usr/local/opt/gsl@1/bin"
-
 # Docker Desktop CLI tools
 _path_back "$HOME/.docker/bin"
 

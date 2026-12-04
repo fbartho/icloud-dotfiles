@@ -115,9 +115,6 @@ if test -d "$ANDROID_HOME"
     fish_add_path "$ANDROID_HOME/platform-tools"
 end
 
-# GSL
-fish_add_path "/usr/local/opt/gsl@1/bin"
-
 # Docker Desktop CLI tools
 fish_add_path --append "$HOME/.docker/bin"
 
