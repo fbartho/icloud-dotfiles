@@ -22,7 +22,16 @@ claude_update() {
 		log "claude update: claude not installed; skipped"
 		return 0
 	fi
-	claude update || log "claude update: exited $?"
+	# The update check can hang under launchd; the limit leaves room for a slow download.
+	local limit="${CLAUDE_UPDATE_TIMEOUT:-600}" rc=0
+	/usr/bin/timeout -k 30 "$limit" claude update || rc=$?
+	case "$rc" in
+		0) ;;
+		# 137: the command ignored SIGTERM and timeout escalated to SIGKILL.
+		124 | 137) log "claude update: timed out after ${limit}s" ;;
+		*) log "claude update: exited $rc" ;;
+	esac
+	return "$rc"
 }
 
 # Keeps release notes published in the last 14 days, one file per version, for start-day to read.
