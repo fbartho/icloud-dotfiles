@@ -148,13 +148,6 @@ if [ -d "$ANDROID_HOME" ]; then
     _path_back "$ANDROID_HOME/platform-tools"
 fi
 
-# OpenSSL
-_path_front "/usr/local/opt/openssl/bin"
-case ":${LIBRARY_PATH:-}:" in
-    *":/usr/local/opt/openssl/lib/:"*) ;;
-    *) export LIBRARY_PATH="${LIBRARY_PATH:+$LIBRARY_PATH:}/usr/local/opt/openssl/lib/" ;;
-esac
-
 # GSL
 _path_front "/usr/local/opt/gsl@1/bin"
 
