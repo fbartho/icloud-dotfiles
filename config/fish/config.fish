@@ -115,10 +115,6 @@ if test -d "$ANDROID_HOME"
     fish_add_path "$ANDROID_HOME/platform-tools"
 end
 
-# OpenSSL
-fish_add_path "/usr/local/opt/openssl/bin"
-set -gx LIBRARY_PATH "$LIBRARY_PATH:/usr/local/opt/openssl/lib/"
-
 # GSL
 fish_add_path "/usr/local/opt/gsl@1/bin"
 
