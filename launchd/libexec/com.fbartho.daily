@@ -1,37 +1,12 @@
 #!/bin/bash
 # Runs once a day the daily commands this machine lists, one name per line, in
 # ~/.config/daily/commands (untracked).
-# --dry-run skips every step that changes installed software.
 set -uo pipefail
 
 export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 
-dry_run=0
-[ "${1:-}" = --dry-run ] && dry_run=1
-
 log() {
 	echo "$(date '+%F %T') $*"
-}
-
-claude_update() {
-	if [ "$dry_run" = 1 ]; then
-		log "claude update: skipped (dry run)"
-		return 0
-	fi
-	if ! command -v claude > /dev/null; then
-		log "claude update: claude not installed; skipped"
-		return 0
-	fi
-	# The update check can hang under launchd; the limit leaves room for a slow download.
-	local limit="${CLAUDE_UPDATE_TIMEOUT:-600}" rc=0
-	/usr/bin/timeout -k 30 "$limit" claude update || rc=$?
-	case "$rc" in
-		0) ;;
-		# 137: the command ignored SIGTERM and timeout escalated to SIGKILL.
-		124 | 137) log "claude update: timed out after ${limit}s" ;;
-		*) log "claude update: exited $rc" ;;
-	esac
-	return "$rc"
 }
 
 # Keeps release notes published in the last 14 days, one file per version, for start-day to read.
@@ -76,7 +51,6 @@ run_command() {
 	local rc=0
 	case "$1" in
 		claude-changelog)
-			claude_update || rc=1
 			claude_changelog_store || rc=1
 			;;
 	esac
