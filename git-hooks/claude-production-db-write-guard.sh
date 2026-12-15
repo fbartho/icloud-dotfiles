@@ -1,6 +1,6 @@
 #!/bin/sh
 # PreToolUse guard: `supe production db query … --write` runs only in a
-# session started with JINX_SUPERVISOR=1. Never echo the command: it carries SQL.
+# session started with EBRAIN_SUPERVISOR=1 or JINX_SUPERVISOR=1. Never echo the command: it carries SQL.
 # A heredoc body fed to `cat` or `tee` is file content, not a command, and is not matched.
 
 INPUT=$(cat)
@@ -14,6 +14,7 @@ else
 fi
 
 [ "$TOOL_NAME" = "Bash" ] || exit 0
+[ "${EBRAIN_SUPERVISOR-}" = 1 ] && exit 0
 [ "${JINX_SUPERVISOR-}" = 1 ] && exit 0
 
 EXECUTED=$(printf '%s\n' "$COMMAND" | awk '

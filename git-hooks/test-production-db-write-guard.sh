@@ -8,13 +8,26 @@ PASSES=0
 
 # run <command text>: prints the guard's output for a Bash tool call outside the supervisor.
 run() {
-	jq -n --arg c "$1" '{tool_name: "Bash", tool_input: {command: $c}}' | env -u JINX_SUPERVISOR sh "$GUARD"
+	jq -n --arg c "$1" '{tool_name: "Bash", tool_input: {command: $c}}' | env -u JINX_SUPERVISOR -u EBRAIN_SUPERVISOR sh "$GUARD"
+}
+
+# run_with <VAR=value> <command text>: prints the guard's output with only that supervisor variable set.
+run_with() {
+	jq -n --arg c "$2" '{tool_name: "Bash", tool_input: {command: $c}}' | env -u JINX_SUPERVISOR -u EBRAIN_SUPERVISOR "$1" sh "$GUARD"
 }
 
 expect() {
+	check "$1" "$2" "$(run "$3")"
+}
+
+expect_with() {
+	check "$1" "$2" "$(run_with "$3" "$4")"
+}
+
+check() {
 	desc="$1"
 	want="$2"
-	out=$(run "$3")
+	out="$3"
 	case "$out" in
 	*'"deny"'*) got=deny ;;
 	*) got=allow ;;
@@ -44,6 +57,12 @@ expect "a command after a cat heredoc is still checked" deny \
 	"$(printf 'cat > n.md <<EOF\nnote\nEOF\nsupe production db query --write \"x\"')"
 expect "a production read is allowed" allow \
 	"supe production db query \"select 1\""
+expect_with "a production write with EBRAIN_SUPERVISOR=1 is allowed" allow EBRAIN_SUPERVISOR=1 \
+	"supe production db query --write \"update t set x = 1\""
+expect_with "a production write with JINX_SUPERVISOR=1 is allowed" allow JINX_SUPERVISOR=1 \
+	"supe production db query --write \"update t set x = 1\""
+expect_with "a production write with EBRAIN_SUPERVISOR set to another value is refused" deny EBRAIN_SUPERVISOR=0 \
+	"supe production db query --write \"update t set x = 1\""
 
 printf '%s passed, %s failed\n' "$PASSES" "$FAILS"
 [ "$FAILS" -eq 0 ]
