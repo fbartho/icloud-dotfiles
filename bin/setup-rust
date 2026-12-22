@@ -2,8 +2,8 @@
 #
 # setup-rust
 # Installs rustup and the toolchain, components, and targets listed in
-# config/rust/rust-toolchain.toml, makes that toolchain the default, and installs sccache
-# from upstream main, which reads SCCACHE_BASEDIRS from each compile's environment.
+# config/rust/rust-toolchain.toml, makes that toolchain the default, and installs the
+# latest sccache release from crates.io.
 # Safe to run multiple times; --dry-run prints what it would change.
 #
 
@@ -29,11 +29,8 @@ esac
 
 DOTFILES_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
 TOOLCHAIN_FILE="$DOTFILES_DIR/config/rust/rust-toolchain.toml"
-# Monorepo worktrees set SCCACHE_BASEDIRS per build, which sccache reads per compile from
-# mozilla/sccache#3065; release 0.20.1 and earlier ignore it.
-SCCACHE_REPO="https://github.com/mozilla/sccache"
-SCCACHE_BRANCH="main"
-SCCACHE_INSTALL=(cargo install --locked --git "$SCCACHE_REPO" --branch "$SCCACHE_BRANCH" sccache)
+# Monorepo worktrees set SCCACHE_BASEDIRS per build; sccache releases before 0.21.0 ignore it.
+SCCACHE_INSTALL=(cargo install --locked sccache)
 
 export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
 export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
@@ -128,6 +125,6 @@ fi
 if command -v sccache >/dev/null 2>&1; then
 	echo "✓ sccache installed ($(command -v sccache))"
 else
-	echo "Installing sccache from $SCCACHE_REPO ($SCCACHE_BRANCH)..."
+	echo "Installing the latest sccache release..."
 	run "${SCCACHE_INSTALL[@]}"
 fi
